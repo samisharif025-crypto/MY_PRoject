@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1100">
+  <defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#435052"/><stop offset="1" stop-color="#151d1e"/></linearGradient><pattern id="p" width="56" height="56" patternUnits="userSpaceOnUse"><path d="M56 0H0V56" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern></defs>
+  <rect width="900" height="1100" fill="url(#b)"/><rect width="900" height="1100" fill="url(#p)"/>
+  <path d="M85 220h730v690H85z" fill="#202829" stroke="#c1c5bb" stroke-width="18"/>
+  <path d="M450 220v690" stroke="#f08a40" stroke-width="12"/>
+  <path d="M140 270v590m45-590v590m45-590v590m45-590v590m45-590v590m45-590v590m45-590v590M490 270v590m45-590v590m45-590v590m45-590v590m45-590v590m45-590v590m45-590v590m45-590v590m45-590v590" stroke="#c8ccc4" stroke-width="9"/>
+  <path d="M90 390h360m0 300H90m360-300h360m0 300H450" stroke="#858f8b" stroke-width="10"/>
+  <circle cx="450" cy="545" r="16" fill="#f08a40"/><path d="M80 925h740" stroke="#f08a40" stroke-width="6" opacity=".8"/>
+  <text x="55" y="1030" fill="#ffb366" font-family="Arial,sans-serif" font-size="26" letter-spacing="7">SAMPLE DESIGN</text>
+</svg>
