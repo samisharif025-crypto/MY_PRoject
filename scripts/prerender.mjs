@@ -22,10 +22,10 @@ try {
       vite.ssrLoadModule("/src/data/siteData.js"),
     ]);
   const baseHtml = await readFile(path.join(outputDirectory, "index.html"), "utf8");
-  const routes = [{ path: "/", page: null }, ...servicePages.map((page) => ({ path: page.path, page }))];
+  const publicRoutes = [{ path: "/", page: null }, ...servicePages.map((page) => ({ path: page.path, page }))];
   const sitemapXml = await readFile(path.resolve("public/sitemap.xml"), "utf8");
   const sitemapUrls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1].trim());
-  const canonicalUrls = routes.map(({ page }) => getCanonicalUrl(page));
+  const canonicalUrls = publicRoutes.map(({ page }) => getCanonicalUrl(page));
 
   if (
     !sitemapXml.includes('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"') ||
@@ -36,18 +36,26 @@ try {
     throw new Error("public/sitemap.xml must contain each canonical page URL exactly once.");
   }
 
-  for (const route of routes) {
+  for (const route of [...publicRoutes, { path: "/owner-settings", page: null, private: true }]) {
     const page = route.page || getServicePage(route.path);
-    const title = page ? page.title : siteData.pageTitle;
-    const description = page ? page.description : siteData.metaDescription;
-    const canonicalUrl = getCanonicalUrl(page);
+    const title = route.private ? `Owner Settings | ${siteData.businessName}` : page ? page.title : siteData.pageTitle;
+    const description = route.private
+      ? "Private owner settings for Hassan Engineering Works."
+      : page ? page.description : siteData.metaDescription;
+    const canonicalUrl = route.private ? `${siteData.siteUrl}/owner-settings` : getCanonicalUrl(page);
     const markup = renderToString(React.createElement(App, { pathname: route.path }));
     let html = baseHtml
       .replace('<div id="root"></div>', `<div id="root">${markup}</div>`)
       .replaceAll("__SEO_TITLE__", escapeHtml(title))
       .replaceAll("__SEO_DESCRIPTION__", escapeHtml(description))
       .replaceAll("__SEO_URL__", escapeHtml(canonicalUrl))
-      .replace("__SEO_SCHEMA__", JSON.stringify(getStructuredData(page)));
+      .replace("__SEO_SCHEMA__", route.private ? "{}" : JSON.stringify(getStructuredData(page)));
+    if (route.private) {
+      html = html
+        .replace('<meta name="robots" content="index, follow, max-image-preview:large" />', '<meta name="robots" content="noindex,nofollow" />')
+        .replace(/<link rel="canonical" href="[^"]*" \/>/, "")
+        .replace(/<link rel="preload" as="image" href="[^"]*" fetchpriority="high" \/>/, "");
+    }
 
     const routeDirectory = route.path === "/"
       ? outputDirectory

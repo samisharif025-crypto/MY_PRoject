@@ -6,13 +6,49 @@ import {
   validateQuoteField,
 } from "./chat/quote.js";
 import { siteData } from "./data/siteData.js";
+import { normalizeDigits, parseLengthInFeet, parseSlopeDegrees } from "./roofEstimate.js";
 
 const initialMessages = [
   {
     role: "assistant",
-    content: "Hello! Ask about our welding and fabrication work in English or Kannada, or request a quotation.",
+    content: "Hello! Ask about our welding and fabrication work in English or Kannada. Type “roof estimate” for a guided roof enquiry.",
   },
 ];
+
+const roofFieldOrder = ["length", "width", "height", "slope", "sheetType", "pipeOption", "openSides", "location"];
+
+const roofFieldPrompts = {
+  en: {
+    length: "What is the roof length? Include ft or m (for example, 20 ft).",
+    width: "What is the roof width? Include ft or m.",
+    height: "What is the low-side height? Include ft or m.",
+    slope: "What is the roof slope? Enter degrees or percent (for example, 10 degrees or 10%).",
+    sheetType: "Which roofing sheet type do you prefer?",
+    pipeOption: "Which pipe size and thickness do you prefer?",
+    openSides: "How many sides are open? Enter a number from 0 to 4.",
+    location: "Which village or area is the roof work in?",
+  },
+  kn: {
+    length: "ಮೇಲ್ಛಾವಣಿಯ ಉದ್ದ ಎಷ್ಟು? ಅಡಿ ಅಥವಾ ಮೀಟರ್ ಸೇರಿಸಿ (ಉದಾಹರಣೆ: 20 ಅಡಿ).",
+    width: "ಮೇಲ್ಛಾವಣಿಯ ಅಗಲ ಎಷ್ಟು? ಅಡಿ ಅಥವಾ ಮೀಟರ್ ಸೇರಿಸಿ.",
+    height: "ಕೆಳಭಾಗದ ಎತ್ತರ ಎಷ್ಟು? ಅಡಿ ಅಥವಾ ಮೀಟರ್ ಸೇರಿಸಿ.",
+    slope: "ಮೇಲ್ಛಾವಣಿಯ ಇಳಿಜಾರು ಎಷ್ಟು? ಡಿಗ್ರಿ ಅಥವಾ ಶೇಕಡಾವಾರು ಬರೆಯಿರಿ (ಉದಾಹರಣೆ: 10 ಡಿಗ್ರಿ ಅಥವಾ 10%).",
+    sheetType: "ಯಾವ roofing sheet ಪ್ರಕಾರ ಬೇಕು?",
+    pipeOption: "ಯಾವ pipe size ಮತ್ತು thickness ಬೇಕು?",
+    openSides: "ಎಷ್ಟು ಬದಿಗಳು ತೆರೆದಿವೆ? 0 ರಿಂದ 4 ರವರೆಗೆ ಸಂಖ್ಯೆ ಬರೆಯಿರಿ.",
+    location: "ಮೇಲ್ಛಾವಣಿ ಕೆಲಸ ಯಾವ ಊರು ಅಥವಾ ಪ್ರದೇಶದಲ್ಲಿ ಇದೆ?",
+  },
+  roman: {
+    length: "Roof length eshtu? Ft athava m serisi (udaaharane: 20 ft).",
+    width: "Roof width eshtu? Ft athava m serisi.",
+    height: "Kela-bhaagada height eshtu? Ft athava m serisi.",
+    slope: "Roof slope eshtu? Degrees athava percent bareyiri (udaaharane: 10 degrees athava 10%).",
+    sheetType: "Yaava roofing sheet type beku?",
+    pipeOption: "Yaava pipe size mattu thickness beku?",
+    openSides: "Eshtu sides open ide? 0 inda 4 varege number kodi.",
+    location: "Roof kelasa yaava ooru athava area-dalli ide?",
+  },
+};
 
 const fieldPrompts = {
   en: {
@@ -60,6 +96,137 @@ function messageLanguage(messages) {
 
 function hasQuoteIntent(text) {
   return /\b(quote|quotation|estimate)\b|ಕೋಟೇಶನ್|ಅಂದಾಜು|\b(?:quote|quotation|estimate)\s+(?:beku|ಬೇಕು)/i.test(text);
+}
+
+function hasRoofEstimateIntent(text) {
+  const mentionsRoof = /\b(?:roof|roofing|shed|shelter)\b|ಮೇಲ್ಛಾವಣಿ|ಶೆಡ್/i.test(text);
+  const mentionsEstimate = /\b(?:estimate|quotation|quote|price|cost|rate|how much|eshtu)\b|ಅಂದಾಜು|ಬೆಲೆ|ಎಷ್ಟು/i.test(text);
+  return mentionsRoof && mentionsEstimate;
+}
+
+function localRoofPrompt(field, language, options = {}) {
+  const prompt = roofFieldPrompts[language][field];
+  if (field === "sheetType" && options.sheetTypes?.length) {
+    return `${prompt}\nOptions configured by the owner: ${options.sheetTypes.join(", ")}.`;
+  }
+  if (field === "pipeOption" && options.pipeOptions?.length) {
+    return `${prompt}\nOptions configured by the owner: ${options.pipeOptions.join(", ")}.`;
+  }
+  if (field === "sheetType" || field === "pipeOption") {
+    return `${prompt} If you are not sure, say “not sure”; the owner will confirm.`;
+  }
+  return prompt;
+}
+
+function normalizeRoofAnswer(field, answer, unit = "") {
+  const text = answer.trim().replace(/\s+/g, " ");
+  if (!text || text.length > 120 || /[\r\n]/.test(answer)) return null;
+  if (["length", "width", "height"].includes(field)) {
+    const feet = parseLengthInFeet(text)
+      ?? (/^\d+(?:\.\d+)?$/.test(text) && ["ft", "m"].includes(unit)
+        ? parseLengthInFeet(`${text} ${unit}`)
+        : null);
+    return feet ? `${Number(feet.toFixed(2))} ft` : null;
+  }
+  if (field === "slope") {
+    const degrees = parseSlopeDegrees(text)
+      ?? (/^\d+(?:\.\d+)?$/.test(text) && ["degrees", "%"].includes(unit)
+        ? parseSlopeDegrees(`${text} ${unit}`)
+        : null);
+    return degrees ? `${Number(degrees.toFixed(2))} degrees` : null;
+  }
+  if (field === "openSides") {
+    const digits = normalizeDigits(text);
+    return /^[0-4]$/.test(digits) ? digits : null;
+  }
+  return text;
+}
+
+function roofFieldError(field, language) {
+  if (["length", "width", "height"].includes(field)) {
+    if (language === "kn") return "ದಯವಿಟ್ಟು ಅಳತೆಯನ್ನು ಅಡಿ ಅಥವಾ ಮೀಟರ್ ಜೊತೆಗೆ ಬರೆಯಿರಿ.";
+    if (language === "roman") return "Dayavittu measurement-na ft athava m jothe bareyiri.";
+    return "Please enter a positive measurement with ft or m.";
+  }
+  if (field === "slope") {
+    if (language === "kn") return "ದಯವಿಟ್ಟು ಇಳಿಜಾರನ್ನು ಡಿಗ್ರಿ ಅಥವಾ ಶೇಕಡಾವಾರು ಜೊತೆಗೆ ಬರೆಯಿರಿ.";
+    if (language === "roman") return "Dayavittu slope-na degrees athava percent jothe bareyiri.";
+    return "Please enter the slope in degrees or percent.";
+  }
+  if (field === "openSides") {
+    if (language === "kn") return "ದಯವಿಟ್ಟು 0 ರಿಂದ 4 ರವರೆಗೆ ಪೂರ್ಣ ಸಂಖ್ಯೆಯನ್ನು ಬರೆಯಿರಿ.";
+    if (language === "roman") return "Dayavittu 0 inda 4 varege whole number kodi.";
+    return "Enter a whole number from 0 to 4.";
+  }
+  if (language === "kn") return "ದಯವಿಟ್ಟು ಈ ವಿವರವನ್ನು ಮತ್ತೆ ಪರಿಶೀಲಿಸಿ.";
+  if (language === "roman") return "Dayavittu ee detail-na matte check maadi.";
+  return "Please check that detail and enter it again.";
+}
+
+function estimateIntro(estimate, language) {
+  if (!estimate?.areaSqFt) {
+    if (language === "kn") return "ಅಂದಾಜಿಗೆ ಬೇಕಾದ roof design, ಇಳಿಜಾರು ದಿಕ್ಕು ಅಥವಾ overhang ವಿವರಗಳು ಇಲ್ಲ. ಯಾವುದೇ ಮೌಲ್ಯವನ್ನು ಊಹಿಸಿಲ್ಲ; ಮಾಲೀಕರು ಅವುಗಳನ್ನು ನಮೂದಿಸುವವರೆಗೆ ವಿಸ್ತೀರ್ಣ ಅಥವಾ ಒಟ್ಟು ಲೆಕ್ಕಿಸಲಾಗುವುದಿಲ್ಲ.";
+    if (language === "roman") return "Estimate-ge bekaada roof design, slope direction athava overhang details illa. Yaava value-na assume maadilla; owner ivugalanna enter maaduvavarege area athava total calculate aagalla.";
+    return "Required roof design, slope direction, or overhang settings are missing. No values were assumed; area and total remain unavailable until the owner enters them.";
+  }
+  if (!estimate.complete) {
+    if (language === "kn") return `ಹೊಂದಿಸಿರುವ ಇಳಿಜಾರು ಮತ್ತು overhang ಆಧಾರದಲ್ಲಿ ವಿಸ್ತೀರ್ಣ: ${estimate.areaSqFt} ಚದರ ಅಡಿ. ಬೇಕಾದ ವಸ್ತು ನಿಯಮಗಳು ಅಥವಾ ದರಗಳು ಇಲ್ಲದ ಕಾರಣ ವಸ್ತು ಪ್ರಮಾಣ ಮತ್ತು ಒಟ್ಟು ತೋರಿಸಲಾಗುವುದಿಲ್ಲ. ಮಾಲೀಕರು ಖಾಲಿ ವಿವರಗಳನ್ನು ನಮೂದಿಸಿದ ನಂತರವೇ ಲೆಕ್ಕಿಸಲಾಗುತ್ತದೆ.`;
+    if (language === "roman") return `Configured slope mattu overhang aadhaaradalli area: ${estimate.areaSqFt} sq ft. Bekaada material rules athava rates illa, aaddarinda material quantity mattu total torisalla. Owner missing details enter maadida nantara maatra calculate aaguttade.`;
+    return `Roof area using the entered measurements and configured geometry: ${estimate.areaSqFt} sq ft. Required material rules or rates are missing, so no material quantities or total are shown. The owner must enter the missing values before calculation.`;
+  }
+
+  const number = new Intl.NumberFormat("en-IN");
+  const materials = estimate.materials;
+  const price = `₹${number.format(estimate.priceRangeInr.low)}–₹${number.format(estimate.priceRangeInr.high)}`;
+  if (language === "kn") {
+    return `ಅಂದಾಜು ಮೇಲ್ಛಾವಣಿ ವಿಸ್ತೀರ್ಣ: ${estimate.areaSqFt} ಚದರ ಅಡಿ.\nವಸ್ತುಗಳು: ${materials.sheets} ಶೀಟ್‌ಗಳು (${materials.sheetLengthFt} ಅಡಿ ಕಟ್ ಉದ್ದ), ${materials.rafters} rafters, ${materials.purlinRows} purlin ಸಾಲುಗಳು, ${materials.posts} posts, wastage ಸೇರಿ ${materials.pipesLengthFt} ಅಡಿ pipe, ಮತ್ತು ${materials.screws} screws.\nಅಂದಾಜು ಬೆಲೆ ಶ್ರೇಣಿ: ${price}.\nಅಂತಿಮ ವಿನ್ಯಾಸ ಮತ್ತು ಬೆಲೆ ಸ್ಥಳ ಪರಿಶೀಲನೆಯ ನಂತರ ದೃಢೀಕರಿಸಲಾಗುತ್ತದೆ.`;
+  }
+  if (language === "roman") {
+    return `Andaju roof area: ${estimate.areaSqFt} sq ft.\nMaterials: ${materials.sheets} sheets (${materials.sheetLengthFt} ft cut length), ${materials.rafters} rafters, ${materials.purlinRows} purlin rows, ${materials.posts} posts, wastage serisi ${materials.pipesLengthFt} ft pipe, mattu ${materials.screws} screws.\nAndaju price range: ${price}.\nFinal design mattu price site visit nantara confirm aaguttade.`;
+  }
+  return `Approximate roof area: ${estimate.areaSqFt} sq ft.\nMaterials: ${materials.sheets} sheets (${materials.sheetLengthFt} ft cut length), ${materials.rafters} rafters, ${materials.purlinRows} purlin rows, ${materials.posts} posts, ${materials.pipesLengthFt} ft pipe including configured wastage, and ${materials.screws} screws.\nApproximate price range: ${price}.\nFinal design and price are confirmed after a site visit.`;
+}
+
+function roofContactPrivacy(language) {
+  if (language === "kn") return "ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಈ ಅಂದಾಜಿನ ಕುರಿತು ನಿಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸಲು ಮಾತ್ರ ಬಳಸುತ್ತೇವೆ. ನಿಮ್ಮ ಹೆಸರನ್ನು ಹೇಳಿ.";
+  if (language === "roman") return "Nimma details-na ee estimate bagge nimmannu contact maadalu matra use maadutteve. Nimma hesaru heli.";
+  return "We will use your details only to contact you about this estimate. What name should we use?";
+}
+
+function roofConfirmation(roof) {
+  const { input, estimate, language, name, mobile } = roof;
+  const labels = language === "kn"
+    ? ["ಉದ್ದ", "ಅಗಲ", "ಕೆಳಭಾಗದ ಎತ್ತರ", "ಇಳಿಜಾರು", "ಶೀಟ್", "ಪೈಪ್", "ತೆರೆದ ಬದಿಗಳು", "ಸ್ಥಳ", "ಹೆಸರು", "ಮೊಬೈಲ್"]
+    : language === "roman"
+      ? ["Length", "Width", "Kela-bhaagada height", "Slope", "Sheet", "Pipe", "Open sides", "Location", "Hesaru", "Mobile"]
+      : ["Length", "Width", "Low-side height", "Slope", "Sheet", "Pipe", "Open sides", "Location", "Name", "Mobile"];
+  const details = [
+    `${labels[0]}: ${input.length}`,
+    `${labels[1]}: ${input.width}`,
+    `${labels[2]}: ${input.height}`,
+    `${labels[3]}: ${input.slope}`,
+    `${labels[4]}: ${input.sheetType}`,
+    `${labels[5]}: ${input.pipeOption}`,
+    `${labels[6]}: ${input.openSides}`,
+    `${labels[7]}: ${input.location}`,
+    `${labels[8]}: ${name}`,
+    `${labels[9]}: ${mobile}`,
+    estimateIntro(estimate, language),
+  ].join("\n");
+  if (language === "kn") return `ಅಂದಾಜು ವಿನಂತಿಯ ವಿವರಗಳು:\n${details}\n\nಈ ವಿವರಗಳನ್ನು ಮಾಲೀಕರಿಗೆ ಕಳುಹಿಸಬೇಕೇ?`;
+  if (language === "roman") return `Estimate request details:\n${details}\n\nEe details owner-ge kalisabahude?`;
+  return `Estimate request summary:\n${details}\n\nMay I send these details to the owner?`;
+}
+
+function roofSavedMessage(language, reference, notificationSent) {
+  if (!notificationSent) {
+    if (language === "kn") return `ನಿಮ್ಮ ವಿನಂತಿ ಉಳಿಸಲಾಗಿದೆ, ಆದರೆ ಮಾಲೀಕರಿಗೆ ಇಮೇಲ್ ಹೋಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು 9972587697 ಗೆ ಕರೆ ಮಾಡಿ. ಉಲ್ಲೇಖ: ${reference}.`;
+    if (language === "roman") return `Nimma request save aagide, aadare owner-ge email hogalilla. Dayavittu 9972587697-ge call maadi. Reference: ${reference}.`;
+    return `Your enquiry was saved, but the owner email notification failed. Please call 9972587697 to make sure it is seen. Reference: ${reference}.`;
+  }
+  if (language === "kn") return `ಧನ್ಯವಾದಗಳು. ನಿಮ್ಮ ವಿನಂತಿಯನ್ನು ಮಾಲೀಕರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಉಲ್ಲೇಖ: ${reference}. ಅಂತಿಮ ಬೆಲೆ ಮತ್ತು ವಿನ್ಯಾಸ ಸ್ಥಳ ಪರಿಶೀಲನೆಯ ನಂತರ ದೃಢೀಕರಿಸಲಾಗುತ್ತದೆ.`;
+  if (language === "roman") return `Dhanyavaadagalu. Nimma request owner-ge kaliside. Reference: ${reference}. Final price mattu design site visit nantara confirm aaguttade.`;
+  return `Thank you. Your enquiry was saved and sent to the owner. Reference: ${reference}. Final price and design will be confirmed after a site visit.`;
 }
 
 function fieldError(field, language) {
@@ -115,11 +282,14 @@ export default function ChatWidget() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState(null);
+  const [roofEstimate, setRoofEstimate] = useState(null);
+  const [measurementUnit, setMeasurementUnit] = useState("");
   const [quoteLanguage, setQuoteLanguage] = useState("en");
   const [quoteSaved, setQuoteSaved] = useState(false);
   const [error, setError] = useState("");
   const messageListRef = useRef(null);
   const inputRef = useRef(null);
+  const roofSubmitLock = useRef(false);
 
   useEffect(() => {
     if (messageListRef.current) {
@@ -128,8 +298,35 @@ export default function ChatWidget() {
   }, [messages, busy]);
 
   useEffect(() => {
-    if (isOpen && inputRef.current) inputRef.current.focus();
-  }, [isOpen, quote, quoteSaved]);
+    const viewport = window.visualViewport;
+    if (!viewport) return undefined;
+
+    const root = document.documentElement;
+    const updateViewport = () => {
+      const keyboardInset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      root.style.setProperty("--chat-visual-height", `${viewport.height}px`);
+      root.style.setProperty("--chat-keyboard-inset", `${keyboardInset}px`);
+      root.classList.toggle("chat-keyboard-open", keyboardInset > 120);
+    };
+    updateViewport();
+    viewport.addEventListener("resize", updateViewport);
+    viewport.addEventListener("scroll", updateViewport);
+    window.addEventListener("resize", updateViewport);
+    return () => {
+      viewport.removeEventListener("resize", updateViewport);
+      viewport.removeEventListener("scroll", updateViewport);
+      window.removeEventListener("resize", updateViewport);
+      root.style.removeProperty("--chat-visual-height");
+      root.style.removeProperty("--chat-keyboard-inset");
+      root.classList.remove("chat-keyboard-open");
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && inputRef.current && !window.matchMedia("(max-width: 599px)").matches) {
+      inputRef.current.focus();
+    }
+  }, [isOpen, quote, roofEstimate, quoteSaved]);
 
   const appendAssistant = (content) => {
     setMessages((current) => [...current, { role: "assistant", content }]);
@@ -138,6 +335,7 @@ export default function ChatWidget() {
   const startQuote = (history) => {
     const language = messageLanguage(history);
     const initialQuote = extractKnownQuoteDetails(history);
+    setRoofEstimate(null);
     setQuoteLanguage(language);
     setQuote(initialQuote);
     setQuoteSaved(false);
@@ -208,18 +406,201 @@ export default function ChatWidget() {
     appendAssistant(prompt || quoteSummary(updatedQuote, responseLanguage));
   };
 
+  const startRoofEstimate = async (history) => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/estimate/options");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Roof estimate is not available right now.");
+      const language = messageLanguage(history);
+      const nextRoof = {
+        stage: "details",
+        step: 0,
+        input: {},
+        options: data,
+        language,
+        name: "",
+        mobile: "",
+        estimate: null,
+        requestId: crypto.randomUUID(),
+      };
+      setQuote(null);
+      setQuoteSaved(false);
+      setMeasurementUnit("");
+      setRoofEstimate(nextRoof);
+      setMessages([
+        ...history,
+        { role: "assistant", content: localRoofPrompt(roofFieldOrder[0], language, data) },
+      ]);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Roof estimate is not available right now.");
+      appendAssistant("I could not start the roof estimate. Please try later or call 9972587697.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const calculateRoof = async (roof, roofInput) => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/estimate/calculate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(roofInput),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.estimate) throw new Error(data.error || "The roof estimate could not be calculated.");
+      const nextRoof = { ...roof, input: roofInput, estimate: data.estimate, stage: "name" };
+      setRoofEstimate(nextRoof);
+      appendAssistant(`${estimateIntro(data.estimate, roof.language)}\n\n${roofContactPrivacy(roof.language)}`);
+    } catch (requestError) {
+      setRoofEstimate({ ...roof, input: roofInput, stage: "estimate-failed" });
+      setError(requestError instanceof Error ? requestError.message : "The roof estimate could not be calculated.");
+      appendAssistant(
+        roof.language === "kn"
+          ? "ಅಂದಾಜನ್ನು ಲೆಕ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ 9972587697 ಗೆ ಕರೆ ಮಾಡಿ."
+          : roof.language === "roman"
+            ? "Estimate calculate maadalu agalilla. Matte try maadi athava 9972587697-ge call maadi."
+            : "I could not calculate this estimate. You can try again or call 9972587697.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const answerRoofEstimate = async (text, unit) => {
+    if (!roofEstimate || busy) return;
+    if (roofEstimate.stage === "details") {
+      const field = roofFieldOrder[roofEstimate.step];
+      const value = normalizeRoofAnswer(field, text, unit);
+      if (!value) {
+        appendAssistant(`${roofFieldError(field, roofEstimate.language)}\n\n${localRoofPrompt(field, roofEstimate.language, roofEstimate.options)}`);
+        return;
+      }
+
+      setMeasurementUnit("");
+      const roofInput = { ...roofEstimate.input, [field]: value };
+      const nextStep = roofEstimate.step + 1;
+      if (nextStep < roofFieldOrder.length) {
+        setRoofEstimate({ ...roofEstimate, input: roofInput, step: nextStep });
+        appendAssistant(localRoofPrompt(roofFieldOrder[nextStep], roofEstimate.language, roofEstimate.options));
+        return;
+      }
+      await calculateRoof(roofEstimate, roofInput);
+      return;
+    }
+
+    if (roofEstimate.stage === "name") {
+      const name = text.trim().replace(/\s+/g, " ");
+      if (name.length < 2 || name.length > 80 || /[\r\n]/.test(text)) {
+        appendAssistant(roofEstimate.language === "kn"
+          ? "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರನ್ನು ಬರೆಯಿರಿ."
+          : roofEstimate.language === "roman"
+            ? "Dayavittu nimma hesaru kodi."
+            : "Please enter a name between 2 and 80 characters.");
+        return;
+      }
+      setRoofEstimate({ ...roofEstimate, name, stage: "mobile" });
+      appendAssistant(roofEstimate.language === "kn"
+        ? "ನಿಮ್ಮ 10 ಅಂಕಿಗಳ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಏನು?"
+        : roofEstimate.language === "roman"
+          ? "Nimma 10-digit mobile number enu?"
+          : "What is your 10-digit mobile number?");
+      return;
+    }
+
+    if (roofEstimate.stage === "mobile") {
+      const mobile = normalizeDigits(text).replace(/\D/g, "");
+      if (!/^[6-9]\d{9}$/.test(mobile)) {
+        appendAssistant(roofEstimate.language === "kn"
+          ? "ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ 10 ಅಂಕಿಗಳ ಭಾರತೀಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ಬರೆಯಿರಿ."
+          : roofEstimate.language === "roman"
+            ? "Dayavittu valid 10-digit Indian mobile number kodi."
+            : "Please enter a valid 10-digit Indian mobile number.");
+        return;
+      }
+      const nextRoof = { ...roofEstimate, mobile, stage: "confirm" };
+      setRoofEstimate(nextRoof);
+      appendAssistant(roofConfirmation(nextRoof));
+    }
+  };
+
+  const submitRoofEstimate = async () => {
+    if (!roofEstimate || roofEstimate.stage !== "confirm" || busy || roofSubmitLock.current) return;
+    roofSubmitLock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/estimate/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requestId: roofEstimate.requestId,
+          name: roofEstimate.name,
+          mobile: roofEstimate.mobile,
+          consent: true,
+          roofInput: roofEstimate.input,
+        }),
+      });
+      const data = await response.json();
+      if (data.saved === true) {
+        if (typeof data.reference !== "string" || !data.reference) {
+          throw new Error("The enquiry was saved, but its reference could not be displayed. Please call 9972587697.");
+        }
+        setRoofEstimate({ ...roofEstimate, stage: "done" });
+        appendAssistant(roofSavedMessage(roofEstimate.language, data.reference, data.notificationSent === true));
+        return;
+      }
+      if (!response.ok || data.ok !== true) throw new Error(data.error || "Your enquiry could not be submitted.");
+      if (typeof data.reference !== "string" || !data.reference) throw new Error("The enquiry reference was missing.");
+      setRoofEstimate({ ...roofEstimate, stage: "done" });
+      appendAssistant(roofSavedMessage(roofEstimate.language, data.reference, true));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Your enquiry could not be submitted.");
+    } finally {
+      roofSubmitLock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const cancelRoofEstimate = () => {
+    if (!roofEstimate) return;
+    const language = roofEstimate.language;
+    setRoofEstimate(null);
+    setMeasurementUnit("");
+    setError("");
+    appendAssistant(language === "kn"
+      ? "ಸರಿ, ಈ ಅಂದಾಜು ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಲಿಲ್ಲ."
+      : language === "roman"
+        ? "Sari, ee estimate request submit maadilla."
+        : "Okay, this estimate enquiry was not submitted.");
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const text = input.trim();
-    if (!text || busy || quoteSaved) return;
+    if (!text || busy || quoteSaved || roofEstimate?.stage === "done") return;
+    const unit = measurementUnit;
 
     setInput("");
     setError("");
     const history = [...messages, { role: "user", content: text }];
     setMessages(history);
 
+    if (roofEstimate) {
+      await answerRoofEstimate(text, unit);
+      return;
+    }
+
     if (quote) {
       sendQuoteMessage(text, history);
+      return;
+    }
+
+    if (hasRoofEstimateIntent(text)) {
+      await startRoofEstimate(history);
       return;
     }
 
@@ -232,8 +613,13 @@ export default function ChatWidget() {
   };
 
   const beginQuote = () => {
-    if (busy || quote) return;
+    if (busy || quote || roofEstimate) return;
     startQuote(messages);
+  };
+
+  const beginRoofEstimate = () => {
+    if (busy || quote || roofEstimate) return;
+    startRoofEstimate(messages);
   };
 
   const confirmQuote = async () => {
@@ -287,6 +673,21 @@ export default function ChatWidget() {
 
   const isConfirming = quote && !quoteSaved && !validateQuote(quote).invalidField;
   const showMaterialChoices = quote && !quoteSaved && validateQuote(quote).invalidField === "material";
+  const isRoofConfirming = roofEstimate?.stage === "confirm";
+  const isRoofEstimateBlocked = roofEstimate?.stage === "estimate-failed";
+  const roofEstimateDone = roofEstimate?.stage === "done";
+  const activeRoofField = roofEstimate?.stage === "details" ? roofFieldOrder[roofEstimate.step] : "";
+  const activeQuoteField = quote && !quoteSaved ? validateQuote(quote).invalidField : "";
+  const inputMode = ["length", "width", "height", "slope"].includes(activeRoofField)
+    ? "decimal"
+    : activeRoofField === "openSides" || roofEstimate?.stage === "mobile" || activeQuoteField === "mobile"
+      ? "numeric"
+      : "text";
+  const measurementUnits = ["length", "width", "height"].includes(activeRoofField)
+    ? [["", "Unit"], ["ft", "ft"], ["m", "m"]]
+    : activeRoofField === "slope"
+      ? [["", "Unit"], ["degrees", "Degrees"], ["%", "%"]]
+      : [];
 
   return (
     <div className="customer-chat">
@@ -356,23 +757,56 @@ export default function ChatWidget() {
               )}
             </div>
           )}
-          {!quoteSaved && (
+          {isRoofConfirming && (
+            <div className="chat-quote-actions">
+              <div className="chat-confirm-options">
+                <button type="button" disabled={busy} onClick={submitRoofEstimate}>
+                  {roofEstimate.language === "kn" ? "ದೃಢೀಕರಿಸಿ ಮತ್ತು ಕಳುಹಿಸಿ" : roofEstimate.language === "roman" ? "Confirm maadi mattu kalisi" : "Confirm and send"}
+                </button>
+                <button type="button" disabled={busy} onClick={cancelRoofEstimate}>
+                  {roofEstimate.language === "kn" ? "ರದ್ದುಮಾಡಿ" : roofEstimate.language === "roman" ? "Cancel" : "Cancel"}
+                </button>
+              </div>
+            </div>
+          )}
+          {isRoofEstimateBlocked && (
+            <div className="chat-quote-actions">
+              <div className="chat-confirm-options">
+                <button type="button" disabled={busy} onClick={() => calculateRoof(roofEstimate, roofEstimate.input)}>Try calculation again</button>
+                <button type="button" disabled={busy} onClick={cancelRoofEstimate}>Cancel</button>
+              </div>
+            </div>
+          )}
+          {!quoteSaved && !roofEstimateDone && (
             <form className="chat-input-form" onSubmit={handleSubmit}>
+              {measurementUnits.length > 0 && (
+                <select
+                  aria-label={activeRoofField === "slope" ? "Slope unit" : "Measurement unit"}
+                  value={measurementUnit}
+                  onChange={(event) => setMeasurementUnit(event.target.value)}
+                >
+                  {measurementUnits.map(([value, label]) => <option key={`${value}-${label}`} value={value}>{label}</option>)}
+                </select>
+              )}
               <input
                 ref={inputRef}
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 maxLength={1000}
-                placeholder={quote ? "Type your answer…" : "Ask a question…"}
-                aria-label={quote ? "Quotation answer" : "Ask a question"}
-                disabled={busy || isConfirming}
+                inputMode={inputMode}
+                autoComplete="off"
+                enterKeyHint="send"
+                placeholder={quote || roofEstimate ? "Type your answer…" : "Ask a question…"}
+                aria-label={quote || roofEstimate ? "Estimate or quotation answer" : "Ask a question"}
+                disabled={busy || isConfirming || isRoofConfirming || isRoofEstimateBlocked}
               />
-              <button type="submit" disabled={busy || isConfirming || !input.trim()}>Send</button>
+              <button type="submit" disabled={busy || isConfirming || isRoofConfirming || isRoofEstimateBlocked || !input.trim()}>Send</button>
             </form>
           )}
-          {!quote && (
+          {!quote && !roofEstimate && (
             <div className="chat-shortcuts">
               <button type="button" disabled={busy} onClick={beginQuote}>Request a quote</button>
+              <button type="button" disabled={busy} onClick={beginRoofEstimate}>Roof estimate</button>
               <a href={siteData.phoneLink}>Call 9972587697</a>
             </div>
           )}

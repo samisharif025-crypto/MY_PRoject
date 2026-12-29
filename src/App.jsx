@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import ChatWidget from "./ChatWidget.jsx";
+import OwnerSettings from "./OwnerSettings.jsx";
+import QuoteForm from "./QuoteForm.jsx";
 import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
@@ -388,13 +390,29 @@ function updateSearchMetadata(page) {
   schema.textContent = JSON.stringify(getStructuredData(page));
 }
 
+function updateOwnerSettingsMetadata() {
+  document.title = `Owner Settings | ${siteData.businessName}`;
+  let robots = document.querySelector('meta[name="robots"]');
+  if (!robots) {
+    robots = document.createElement("meta");
+    robots.name = "robots";
+    document.head.append(robots);
+  }
+  robots.content = "noindex,nofollow";
+  document.querySelector('link[rel="canonical"]')?.remove();
+  document.getElementById("local-business-schema")?.remove();
+}
+
 export default function App({ pathname = "/" }) {
   const page = getServicePage(pathname);
+  const isOwnerSettings = pathname.replace(/\/+$/, "") === "/owner-settings";
 
   useEffect(() => {
-    updateSearchMetadata(page);
-  }, [page]);
+    if (isOwnerSettings) updateOwnerSettingsMetadata();
+    else updateSearchMetadata(page);
+  }, [page, isOwnerSettings]);
 
+  if (isOwnerSettings) return <OwnerSettings />;
   if (page) return <ServicePage page={page} />;
 
   return (
@@ -403,6 +421,7 @@ export default function App({ pathname = "/" }) {
       <main>
         <Hero />
         <Services />
+        <QuoteForm />
         <Gallery />
         <HowWeWork />
         <About />

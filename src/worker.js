@@ -1,27 +1,33 @@
 import googleVerificationFile from "../public/google430c01e953578366.html";
 import { extractModelReply } from "./chat/modelResponse.js";
 import { validateQuote } from "./chat/quote.js";
+import { validateQuoteForm } from "./quoteForm.js";
+import { calculateRoofEstimate, normalizeRoofSettings } from "./roofEstimate.js";
 
 const verificationPath = "/google430c01e953578366.html";
 const maxRequestBytes = 12000;
+const ownerCookieName = "hew_owner_session";
+const ownerSessionDurationMs = 8 * 60 * 60 * 1000;
+const encoder = new TextEncoder();
 const systemPrompt = `You are the customer assistant for Hassan Engineering Works, a welding and fabrication shop in Hassan, Karnataka.
-Only answer questions about the shop and its work. Services include steel gates, window grills, staircase and balcony railings, roofing sheds, and welding repairs.
+Answer common questions about roofing sheds, roofs, steel gates, window grills, staircase and balcony railings, and welding repairs, using only the verified business details in this prompt.
 The business has 22 years of experience. Its address is Besthara Beedi, 2nd Cross, near Vailabi Road, Hassan, Karnataka.
 The business works 12 hours a day. If asked for exact opening or closing times, ask the customer to call 9972587697.
 Calls: 9972587697. WhatsApp: 9148229764.
 Reply briefly, politely, and in the customer's language. Reply in Kannada script when they use Kannada script; use Romanized Kannada when they write Kannada using English letters.
-Answer the customer's question first. Do not start collecting quotation details unless they request a quotation; the website will handle that separately.
-Never invent prices, delivery dates, or warranties. Say the owner will confirm after measurement.
+Answer the customer's question first. Do not start collecting quotation details unless they request a quotation. A roof estimate has a separate guided flow in the website.
+Never calculate estimates, material quantities, pipe spacing, structural design, prices, delivery dates, or warranties in chat. The guided roof flow uses code and owner-configured rules; if settings or rates are missing, say the owner will confirm after a site visit.
 Never ask for Aadhaar, bank details, OTPs, or passwords. If unsure, give the calling number.
 Do not claim that details were saved, sent, or that the owner was notified.`;
 
-function jsonResponse(data, status = 200) {
+function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
+      ...extraHeaders,
     },
   });
 }
@@ -177,6 +183,421 @@ async function handleQuote(request, env) {
   }
 }
 
+function formatQuoteTimestamp(date) {
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(date);
+}
+
+function createQuoteReference() {
+  const randomValue = new Uint32Array(1);
+  crypto.getRandomValues(randomValue);
+  return `HEW-${1000 + (randomValue[0] % 9000)}`;
+}
+
+async function handleQuoteForm(request, env) {
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "Use POST to submit a quote request." }, 405);
+  }
+  if (!isSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (typeof env.WEB3FORMS_ACCESS_KEY !== "string" || !env.WEB3FORMS_ACCESS_KEY || !env.CHAT_RATE_LIMIT) {
+    return jsonResponse({ error: "Quote email is not configured yet. Please call 9972587697." }, 503);
+  }
+
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  const validation = validateQuoteForm(parsed.data);
+  if (validation.error) return jsonResponse({ error: validation.error }, 400);
+  if (!(await allowRequest(request, env))) {
+    return jsonResponse({ error: "Please wait a moment before submitting another enquiry." }, 429);
+  }
+
+  const quote = validation.data;
+  const submitted = new Date();
+  const reference = createQuoteReference();
+  const submittedAt = submitted.toISOString();
+  const submittedAtLabel = `${formatQuoteTimestamp(submitted)} IST`;
+  const subject = `New quote: ${quote.work} - ${quote.name} - ${quote.place}`;
+  const message = [
+    `Reference number: ${reference}`,
+    `Date and time: ${submittedAtLabel}`,
+    "",
+    `Name: ${quote.name}`,
+    `Mobile number: ${quote.mobile}`,
+    `Place / area: ${quote.place}`,
+    `Type of work: ${quote.work}`,
+    `Details: ${quote.details || "Not provided"}`,
+    "Contact permission: Yes",
+  ].join("\n");
+
+  try {
+    const response = await fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        access_key: env.WEB3FORMS_ACCESS_KEY,
+        subject,
+        from_name: "Hassan Engineering Works website",
+        message,
+        reference,
+        submitted_at: submittedAtLabel,
+        name: quote.name,
+        mobile: quote.mobile,
+        place: quote.place,
+        work: quote.work,
+        details: quote.details || "Not provided",
+        contact_permission: "Yes",
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || result?.success !== true) {
+      console.error("Web3Forms did not accept a quote enquiry.", response.status);
+      return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
+    }
+
+    return jsonResponse({ ok: true, reference, submittedAt });
+  } catch (error) {
+    const errorType = error instanceof Error ? error.name : "Unknown delivery error";
+    console.error("Quote form email delivery failed:", errorType);
+    return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
+  }
+}
+
+function strictSameOrigin(request) {
+  return request.headers.get("Origin") === new URL(request.url).origin;
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlDecode(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function ownerHmacKey(password) {
+  return crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+}
+
+async function constantTimeTextEqual(first, second) {
+  const [firstHash, secondHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(first)),
+    crypto.subtle.digest("SHA-256", encoder.encode(second)),
+  ]);
+  const a = new Uint8Array(firstHash);
+  const b = new Uint8Array(secondHash);
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a[index] ^ b[index];
+  return difference === 0;
+}
+
+function getCookie(request, name) {
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const cookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return cookie ? cookie.slice(name.length + 1) : "";
+}
+
+async function hasOwnerSession(request, env) {
+  const password = env.OWNER_SETTINGS_PASSWORD;
+  if (typeof password !== "string" || password.length < 16) return false;
+  const token = getCookie(request, ownerCookieName);
+  const match = token.match(/^(\d{13})\.([A-Za-z0-9_-]+)$/);
+  if (!match) return false;
+  const expiresAt = Number(match[1]);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + ownerSessionDurationMs) {
+    return false;
+  }
+
+  try {
+    const signature = base64UrlDecode(match[2]);
+    return await crypto.subtle.verify(
+      "HMAC",
+      await ownerHmacKey(password),
+      signature,
+      encoder.encode(match[1]),
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function handleOwnerLogin(request, env) {
+  if (request.method !== "POST") return jsonResponse({ error: "Use POST to sign in." }, 405);
+  if (!strictSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (typeof env.OWNER_SETTINGS_PASSWORD !== "string" || env.OWNER_SETTINGS_PASSWORD.length < 16) {
+    return jsonResponse({ error: "Owner settings are not configured. Set a password secret first." }, 503);
+  }
+  if (!(await allowRequest(request, env))) return jsonResponse({ error: "Please wait before trying again." }, 429);
+
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  const password = parsed.data?.password;
+  if (typeof password !== "string" || password.length > 256
+    || !(await constantTimeTextEqual(password, env.OWNER_SETTINGS_PASSWORD))) {
+    return jsonResponse({ error: "Password is incorrect." }, 401);
+  }
+
+  const expiresAt = Date.now() + ownerSessionDurationMs;
+  const key = await ownerHmacKey(env.OWNER_SETTINGS_PASSWORD);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(String(expiresAt)));
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const response = jsonResponse({ ok: true });
+  response.headers.append(
+    "set-cookie",
+    `${ownerCookieName}=${expiresAt}.${base64UrlEncode(new Uint8Array(signature))}; Path=/api/owner; HttpOnly; SameSite=Strict; Max-Age=${ownerSessionDurationMs / 1000}${secure}`,
+  );
+  return response;
+}
+
+function clearOwnerCookie(request) {
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  return jsonResponse(
+    { ok: true },
+    200,
+    { "set-cookie": `${ownerCookieName}=; Path=/api/owner; HttpOnly; SameSite=Strict; Max-Age=0${secure}` },
+  );
+}
+
+async function getOwnerSettings(env) {
+  const row = await env.DB.prepare(
+    "SELECT settings_json FROM roof_estimate_settings WHERE id = 1",
+  ).first();
+  if (!row || typeof row.settings_json !== "string") {
+    throw new Error("Roof estimate settings are not initialized.");
+  }
+  const parsed = normalizeRoofSettings(JSON.parse(row.settings_json));
+  if (parsed.error) throw new Error("Stored roof estimate settings are invalid.");
+  return parsed.settings;
+}
+
+async function handleOwnerSettings(request, env) {
+  if (!(await hasOwnerSession(request, env))) {
+    return jsonResponse({ error: "Sign in to access owner settings." }, 401);
+  }
+  if (!env.DB) return jsonResponse({ error: "Settings storage is not configured." }, 503);
+
+  if (request.method === "GET") {
+    try {
+      return jsonResponse({ settings: await getOwnerSettings(env) });
+    } catch (error) {
+      console.error("Could not read roof estimate settings:", error instanceof Error ? error.name : "Unknown error");
+      return jsonResponse({ error: "Owner settings could not be loaded." }, 500);
+    }
+  }
+  if (request.method !== "PUT") return jsonResponse({ error: "Use GET or PUT for owner settings." }, 405);
+  if (!strictSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  const normalized = normalizeRoofSettings(parsed.data?.settings);
+  if (normalized.error) return jsonResponse({ error: normalized.error }, 400);
+
+  try {
+    await env.DB.prepare(
+      `INSERT INTO roof_estimate_settings (id, settings_json, updated_at)
+       VALUES (1, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+       ON CONFLICT(id) DO UPDATE SET
+         settings_json = excluded.settings_json,
+         updated_at = excluded.updated_at`,
+    ).bind(JSON.stringify(normalized.settings)).run();
+    return jsonResponse({ ok: true, settings: normalized.settings });
+  } catch (error) {
+    console.error("Could not save roof estimate settings:", error instanceof Error ? error.name : "Unknown error");
+    return jsonResponse({ error: "Owner settings could not be saved." }, 500);
+  }
+}
+
+async function handleRoofOptions(request, env) {
+  if (request.method !== "GET") return jsonResponse({ error: "Use GET to load estimate options." }, 405);
+  if (!env.DB) return jsonResponse({ error: "Estimate settings are not available." }, 503);
+  try {
+    const settings = await getOwnerSettings(env);
+    return jsonResponse({
+      roofDesign: settings.roofDesign,
+      slopeAxis: settings.slopeAxis,
+      sheetTypes: settings.sheetOptions.map(({ name }) => name),
+      pipeOptions: settings.pipeOptions.map(({ name }) => name),
+    });
+  } catch (error) {
+    console.error("Could not load roof estimate options:", error instanceof Error ? error.name : "Unknown error");
+    return jsonResponse({ error: "Estimate options are not available." }, 500);
+  }
+}
+
+async function handleRoofCalculation(request, env) {
+  if (request.method !== "POST") return jsonResponse({ error: "Use POST to calculate a roof estimate." }, 405);
+  if (!isSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (!env.DB) return jsonResponse({ error: "Estimate settings are not available." }, 503);
+  if (!env.CHAT_RATE_LIMIT) return jsonResponse({ error: "Estimate rate limiting is not configured." }, 503);
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  if (!(await allowRequest(request, env))) return jsonResponse({ error: "Please wait before calculating another estimate." }, 429);
+
+  try {
+    const result = calculateRoofEstimate(parsed.data, await getOwnerSettings(env));
+    if (result.error) return jsonResponse({ error: result.error }, 400);
+    return jsonResponse({ estimate: result });
+  } catch (error) {
+    console.error("Roof estimate calculation failed:", error instanceof Error ? error.name : "Unknown error");
+    return jsonResponse({ error: "The roof estimate could not be calculated." }, 500);
+  }
+}
+
+function formatRoofEstimateEmail(reference, name, mobile, input, estimate) {
+  const lines = [
+    `Reference: ${reference}`,
+    `Date and time: ${formatQuoteTimestamp(new Date())} IST`,
+    `Name: ${name}`,
+    `Mobile: ${mobile}`,
+    `Length: ${input.length}`,
+    `Width: ${input.width}`,
+    `Height: ${input.height}`,
+    `Slope: ${input.slope}`,
+    `Sheet type: ${input.sheetType}`,
+    `Pipe size/thickness: ${input.pipeOption}`,
+    `Open sides: ${input.openSides}`,
+    `Location: ${input.location}`,
+    "Contact permission: Yes",
+  ];
+  if (estimate.areaSqFt !== undefined) lines.push(`Roof area including configured slope and overhang: ${estimate.areaSqFt} sq ft`);
+  if (estimate.complete) {
+    lines.push(
+      `Materials: ${JSON.stringify(estimate.materials)}`,
+      `Approximate price range: INR ${estimate.priceRangeInr.low}–${estimate.priceRangeInr.high}`,
+    );
+  } else {
+    lines.push("Materials and/or rates are not fully configured; owner confirmation is required.");
+  }
+  lines.push("Final price and design to be confirmed after a site visit.");
+  return lines.join("\n");
+}
+
+async function notifyRoofEnquiry(env, reference, name, mobile, input, estimate) {
+  if (typeof env.WEB3FORMS_ACCESS_KEY !== "string" || !env.WEB3FORMS_ACCESS_KEY) {
+    return { sent: false, error: "Email notification is not configured." };
+  }
+  const subject = `Roof estimate enquiry ${reference} - ${name} - ${input.location}`;
+  try {
+    const response = await fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        access_key: env.WEB3FORMS_ACCESS_KEY,
+        subject,
+        from_name: "Hassan Engineering Works website",
+        message: formatRoofEstimateEmail(reference, name, mobile, input, estimate),
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || result?.success !== true) {
+      console.error("Web3Forms did not accept a roof enquiry.", response.status);
+      return { sent: false, error: "Email notification was not accepted." };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error("Roof enquiry email failed:", error instanceof Error ? error.name : "Unknown delivery error");
+    return { sent: false, error: "Email notification could not be delivered." };
+  }
+}
+
+async function handleRoofSubmission(request, env) {
+  if (request.method !== "POST") return jsonResponse({ error: "Use POST to submit a roof enquiry." }, 405);
+  if (!isSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (!env.DB || !env.CHAT_RATE_LIMIT) return jsonResponse({ error: "Enquiry storage is not configured." }, 503);
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  const data = parsed.data;
+  const name = typeof data?.name === "string" ? data.name.trim().replace(/\s+/g, " ") : "";
+  if (
+    !name || name.length > 80
+    || typeof data?.mobile !== "string" || !/^[6-9]\d{9}$/.test(data.mobile)
+    || data?.consent !== true
+    || typeof data?.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.requestId)
+    || !data?.roofInput || typeof data.roofInput !== "object" || Array.isArray(data.roofInput)
+  ) {
+    return jsonResponse({ error: "Check the name, 10-digit mobile number, consent, and roof details." }, 400);
+  }
+  if (!(await allowRequest(request, env))) return jsonResponse({ error: "Please wait before submitting again." }, 429);
+
+  try {
+    const settings = await getOwnerSettings(env);
+    const estimate = calculateRoofEstimate(data.roofInput, settings);
+    if (estimate.error) return jsonResponse({ error: estimate.error }, 400);
+    const existing = await env.DB.prepare(
+      "SELECT reference, roof_input_json, estimate_json, name, mobile, notification_status FROM roof_estimate_enquiries WHERE id = ?",
+    ).bind(data.requestId).first();
+    const inputJson = JSON.stringify(data.roofInput);
+    if (existing && (existing.roof_input_json !== inputJson || existing.name !== name || existing.mobile !== data.mobile)) {
+      return jsonResponse({ error: "This enquiry reference was already used for different details." }, 409);
+    }
+
+    const reference = existing?.reference || createQuoteReference();
+    const savedEstimate = existing ? JSON.parse(existing.estimate_json) : estimate;
+    if (!existing) {
+      await env.DB.prepare(
+        `INSERT INTO roof_estimate_enquiries
+          (id, reference, name, mobile, consent, roof_input_json, estimate_json)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      ).bind(
+        data.requestId,
+        reference,
+        name,
+        data.mobile,
+        inputJson,
+        JSON.stringify(estimate),
+      ).run();
+    }
+
+    if (existing?.notification_status === "sent") {
+      return jsonResponse({ ok: true, saved: true, notificationSent: true, reference });
+    }
+    const notification = await notifyRoofEnquiry(env, reference, name, data.mobile, data.roofInput, savedEstimate);
+    await env.DB.prepare(
+      "UPDATE roof_estimate_enquiries SET notification_status = ? WHERE id = ?",
+    ).bind(notification.sent ? "sent" : "failed", data.requestId).run();
+
+    if (!notification.sent) {
+      return jsonResponse({
+        saved: true,
+        notificationSent: false,
+        reference,
+        error: "Your enquiry was recorded, but the owner email notification failed. Please call 9972587697 to make sure it is seen.",
+      }, 502);
+    }
+    return jsonResponse({ ok: true, saved: true, notificationSent: true, reference });
+  } catch (error) {
+    console.error("Roof enquiry could not be saved or notified:", error instanceof Error ? error.name : "Unknown error");
+    return jsonResponse({ error: "Your enquiry could not be confirmed. Please call 9972587697." }, 500);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -189,6 +610,17 @@ export default {
 
     if (url.pathname === "/api/chat") return handleChat(request, env);
     if (url.pathname === "/api/quote") return handleQuote(request, env);
+    if (url.pathname === "/api/quote-form") return handleQuoteForm(request, env);
+    if (url.pathname === "/api/owner/login") return handleOwnerLogin(request, env);
+    if (url.pathname === "/api/owner/logout") {
+      if (request.method !== "POST") return jsonResponse({ error: "Use POST to sign out." }, 405);
+      if (!strictSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+      return clearOwnerCookie(request);
+    }
+    if (url.pathname === "/api/owner/settings") return handleOwnerSettings(request, env);
+    if (url.pathname === "/api/estimate/options") return handleRoofOptions(request, env);
+    if (url.pathname === "/api/estimate/calculate") return handleRoofCalculation(request, env);
+    if (url.pathname === "/api/estimate/submit") return handleRoofSubmission(request, env);
 
     return env.ASSETS.fetch(request);
   },
