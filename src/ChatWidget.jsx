@@ -378,24 +378,19 @@ export default function ChatWidget() {
           )}
         </section>
       )}
-      <button
-        className={`chat-launcher${isOpen ? " chat-launcher--open" : ""}`}
-        type="button"
-        aria-expanded={isOpen}
-        aria-label={isOpen ? "Close customer chat" : "Open customer chat"}
-        onClick={() => setIsOpen((open) => !open)}
+      <a
+        className="whatsapp-float"
+        href="https://wa.me/919148229764?text=Hello%2C%20I%20would%20like%20to%20enquire%20about%20welding%20work."
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Chat on WhatsApp"
       >
-        {isOpen ? (
-          <span className="chat-launcher-close" aria-hidden="true">×</span>
-        ) : (
-          <>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-              <path d="M20 11.5a7.5 7.5 0 0 1-11.1 6.56L4 20l1.94-4.08A7.5 7.5 0 1 1 20 11.5Z" />
-            </svg>
-            <span>Chat</span>
-          </>
-        )}
-      </button>
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M20.1 11.6a8.4 8.4 0 0 1-12.5 7.3L3 20l1.2-4.3A8.4 8.4 0 1 1 20.1 11.6Z" />
+          <path d="M8.3 7.3c-.2-.4-.5-.4-.7-.4H7c-.2 0-.5.1-.7.3-.3.3-.9.9-.9 2s.8 2.2.9 2.4c.1.2 1.6 2.4 3.8 3.4s2.8.8 3.3.7c.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.3-.2-.6-.4-.3-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.6.1-.2.2-.6.8-.8 1-.1.2-.3.2-.5.1-.2-.1-1-.4-1.9-1.2-.7-.6-1.2-1.4-1.3-1.7-.1-.2 0-.4.1-.5l.4-.5c.1-.2.2-.3.3-.5.1-.2.1-.3 0-.5-.1-.2-.6-1.3-.8-1.7-.2-.5-.5-.5-.7-.5Z" />
+        </svg>
+        <span className="whatsapp-float-label" aria-hidden="true">Chat on WhatsApp</span>
+      </a>
     </div>
   );
 }
