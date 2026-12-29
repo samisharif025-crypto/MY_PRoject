@@ -33,7 +33,7 @@ test("extracts supplied quote details so the chat does not ask for them again", 
 
 test("does not mistake the shop contact numbers for the customer's mobile", () => {
   const quote = extractKnownQuoteDetails([
-    { role: "user", content: "My gate is in hassan. The shop number is 9972587697." },
+    { role: "user", content: "My gate is in hassan. Call 9972587697 or WhatsApp 9148229764." },
   ]);
   assert.equal(quote.area, "hassan");
   assert.equal(quote.mobile, "");

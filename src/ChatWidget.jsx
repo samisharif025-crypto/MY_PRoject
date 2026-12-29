@@ -105,8 +105,8 @@ function nextPrompt(quote, language) {
   return invalidField ? fieldPrompts[language][invalidField] : "";
 }
 
-function makeWhatsAppUrl() {
-  return `${siteData.whatsappLink}?text=${encodeURIComponent("Hello, I would like to send photos for my quotation.")}`;
+function makeWhatsAppUrl(message = "Hello, I would like to send photos for my quotation.") {
+  return `${siteData.whatsappLink}?text=${encodeURIComponent(message)}`;
 }
 
 export default function ChatWidget() {
@@ -307,7 +307,7 @@ export default function ChatWidget() {
             ))}
             {quoteSaved && (
               <a className="chat-whatsapp-link" href={makeWhatsAppUrl()} target="_blank" rel="noreferrer">
-                Send photos on WhatsApp: 9148229864
+                Send photos on WhatsApp: {siteData.whatsappNumber}
               </a>
             )}
             {busy && <p className="chat-status" role="status">One moment…</p>}
@@ -401,7 +401,7 @@ export default function ChatWidget() {
       </button>
       <a
         className="whatsapp-float"
-        href="https://wa.me/919148229764?text=Hello%2C%20I%20would%20like%20to%20enquire%20about%20welding%20work."
+        href={makeWhatsAppUrl(siteData.whatsappMessage)}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat on WhatsApp"

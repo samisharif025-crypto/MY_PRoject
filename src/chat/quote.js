@@ -76,7 +76,7 @@ export function extractKnownQuoteDetails(messages) {
   const quote = normalizeQuoteDraft({});
 
   const mobile = text.match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
-  if (mobile && !["9972587697", "9148229864"].includes(mobile[1])) quote.mobile = mobile[1];
+  if (mobile && !["9972587697", "9148229764"].includes(mobile[1])) quote.mobile = mobile[1];
 
   const dimensions = text.match(
     /\d+(?:\.\d+)?\s*(?:ft|feet|foot|m|metre|meter|metres|meters|ಅಡಿ|ಮೀಟರ್|ಮೀಟರು)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(?:ft|feet|foot|m|metre|meter|metres|meters|ಅಡಿ|ಮೀಟರ್|ಮೀಟರು)(?=\s|$|[,.;!?])/iu,

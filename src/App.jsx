@@ -253,12 +253,16 @@ function Contact() {
         </a>
         <div className="contact-row contact-row--address">
           <span className="contact-icon contact-icon--pin" aria-hidden="true">⌖</span>
-          <span><small>{siteData.addressLabel}</small><strong>{siteData.serviceArea}</strong></span>
+          <span><small>{siteData.addressLabel}</small><strong>{siteData.addressText}</strong></span>
+        </div>
+        <div className="contact-row">
+          <span className="contact-icon" aria-hidden="true">12h</span>
+          <span><small>{siteData.hoursLabel}</small><strong>{siteData.hoursText}</strong></span>
         </div>
       </div>
       <div className="map-wrap">
         <iframe title={siteData.mapTitle} src={siteData.mapEmbedUrl} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
-        <div className="map-label"><span className="location-dot" />{siteData.mapLabel}: {siteData.serviceArea}</div>
+        <div className="map-label"><span className="location-dot" />{siteData.mapLabel}: {siteData.addressText}</div>
       </div>
     </section>
   );

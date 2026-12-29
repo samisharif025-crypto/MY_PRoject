@@ -1,5 +1,7 @@
-const whatsappDigits = "919148229864";
+const whatsappNumber = "9148229764";
+const whatsappDigits = `91${whatsappNumber}`;
 const siteUrl = "https://hassan-engineering-works.samisharif025.workers.dev";
+const experienceYears = 22;
 
 export const siteData = {
   siteUrl,
@@ -8,53 +10,61 @@ export const siteData = {
   logoImage: "/images/hassan-engineering-works-logo.jpg",
   logoImageAlt: "Hassan Engineering Works logo",
   welderName: "SamiUlla Shariff",
+  experienceYears,
   phone: "9972587697",
   phoneDisplay: "+91 9972587697",
   phoneLink: "tel:+919972587697",
+  whatsappNumber,
   whatsappLink: `https://wa.me/${whatsappDigits}`,
   whatsappMessage: "Hello, I would like to enquire about welding work.",
   designMessage: "Hello, I am interested in this design: ",
   serviceArea: "Hassan, Karnataka and nearby places",
+  businessAddress: {
+    streetAddress: "Besthara Beedi, 2nd Cross, near Vailabi Road",
+    addressLocality: "Hassan",
+    addressRegion: "Karnataka",
+    addressCountry: "IN",
+  },
+  addressText: "Besthara Beedi, 2nd Cross, near Vailabi Road, Hassan, Karnataka",
+  hoursText: "12 hours daily; call for exact hours.",
   heroImage: "/images/hero-workshop.svg",
   heroImageAlt: "Sample illustration of welding work",
   heroSampleLabel: "Sample design",
-  pageTitle: "Engineering Works in Hassan, Karnataka | Hassan Engineering Works",
+  pageTitle: "Hassan Engineering Works | Mobile Service in Hassan",
   metaDescription:
-    "Hassan Engineering Works provides mobile welding, gate, grill, railing and roofing shed fabrication in Hassan, Karnataka. Call to discuss a site visit and measurement.",
+    `Hassan Engineering Works provides mobile welding and fabrication in Hassan, Karnataka, with ${experienceYears} years of experience. Steel gates, grills, railings, sheds and repairs.`,
   schemaType: "LocalBusiness",
-  eyebrow: "ENGINEERING, WELDING & FABRICATION",
+  eyebrow: "MOBILE WELDING & FABRICATION",
   headlineLines: [
-    { before: "Engineering and ", accent: "", after: "" },
+    { before: "Mobile welding and ", accent: "", after: "" },
     { before: "fabrication in ", accent: "", after: "" },
     { before: "", accent: "Hassan", after: "" },
   ],
   heroDescription:
-    "Hassan Engineering Works provides mobile welding and custom metal fabrication, with measurement and fitting at your location in Hassan and nearby places.",
-  heroCallout: "Gates, grills, railings, roofing sheds and welding repairs.",
-  callLabel: "Call",
+    `Hassan Engineering Works offers mobile welding and fabrication in Hassan, Karnataka. With ${experienceYears} years of experience, we work on steel gates, window grills, staircase and balcony railings, roofing sheds, and repairs.`,
+  heroCallout: "Call to discuss your work and arrange a visit to your location.",
+  callLabel: "Call Now",
   whatsappLabel: "WhatsApp",
   callNowLabel: "Call Now",
   navigationLabel: "Main navigation",
   homeLabel: "home",
   navigation: [
     { label: "Services", href: "#services" },
+    { label: "About", href: "#about" },
     { label: "Designs", href: "#gallery" },
     { label: "How we work", href: "#how-we-work" },
     { label: "Contact", href: "#contact" },
   ],
-  servicesHeading: "Welding & fabrication services",
+  servicesHeading: "Welding and fabrication services in Hassan",
   servicesIntro:
-    "Explore gate, grill, railing, shed and welding work available in Hassan. Contact us to discuss your project and arrange measurement.",
+    "Mobile service for steel gates, window grills, staircase and balcony railings, roofing sheds, and repairs. With 22 years of experience, we can discuss measurements and fitting in Hassan.",
   servicesEyebrow: "WHAT WE DO",
   services: [
-    { number: "01", name: "Gate fabrication", detail: "Custom metal gates measured for your entrance.", href: "/gate-fabrication-hassan/" },
-    { number: "02", name: "Window grills", detail: "Made-to-measure metal grills for your windows.", href: "/grill-and-railing-works-hassan/" },
-    { number: "03", name: "Railings", detail: "Steel railings for stairs and balconies.", href: "/grill-and-railing-works-hassan/" },
-    { number: "04", name: "Rolling shutters", detail: "Rolling shutter welding and fabrication." },
-    { number: "05", name: "Roofing sheds", detail: "Welded frames for roofing sheds.", href: "/roofing-shed-works-hassan/" },
-    { number: "06", name: "Terrace work", detail: "Metalwork for terrace spaces." },
-    { number: "07", name: "Metal fabrication", detail: "Custom metal fabrication for practical projects.", href: "/steel-fabrication-hassan/" },
-    { number: "08", name: "Welding repairs", detail: "Mobile welding repairs for metal items.", href: "/welding-works-hassan/" },
+    { number: "01", name: "Steel gates", detail: "Steel gates measured for your entrance.", href: "/gate-fabrication-hassan/" },
+    { number: "02", name: "Window grills", detail: "Window grills made to suit your opening.", href: "/grill-and-railing-works-hassan/" },
+    { number: "03", name: "Staircase and balcony railings", detail: "Railings planned for stairs and balconies.", href: "/grill-and-railing-works-hassan/" },
+    { number: "04", name: "Roofing sheds", detail: "Welded frames for roofing sheds.", href: "/roofing-shed-works-hassan/" },
+    { number: "05", name: "Welding repairs", detail: "Mobile welding repairs for metal items.", href: "/welding-works-hassan/" },
   ],
   galleryHeading: "Explore design ideas",
   galleryIntro:
@@ -62,7 +72,7 @@ export const siteData = {
   galleryEyebrow: "DESIGN GALLERY",
   filterLabel: "Filter designs",
   sendDesignLabel: "Send this design on WhatsApp",
-  galleryFilters: ["All", "Gates", "Grills", "Railings", "Sheds", "Terrace"],
+  galleryFilters: ["All", "Gates", "Grills", "Railings", "Sheds"],
   sampleLabel: "Sample design",
   gallery: [
     {
@@ -113,14 +123,6 @@ export const siteData = {
       alt: "Sample design illustration of a welded roofing shed frame",
       detail: "A welded-frame roofing shed design idea.",
     },
-    {
-      id: "terrace-shed",
-      title: "Terrace shed",
-      category: "Terrace",
-      image: "/images/terrace-shed.svg",
-      alt: "Sample design illustration of a terrace shed",
-      detail: "A terrace cover design idea.",
-    },
   ],
   howWeWorkHeading: "A straightforward process",
   howWeWorkIntro: "From your first call through fitting at your location.",
@@ -131,28 +133,29 @@ export const siteData = {
     { number: "03", title: "Design & quote", detail: "Discuss the design and get a quote for the work." },
     { number: "04", title: "Fabrication & fitting", detail: "We fabricate and fit the work at your location." },
   ],
-  aboutHeading: "Mobile welding by SamiUlla Shariff",
+  aboutHeading: "Mobile welding and fabrication in Hassan",
   aboutEyebrow: "ABOUT THE WELDER",
   aboutText:
-    "Hassan Engineering Works is a mobile welding and fabrication service led by SamiUlla Shariff. We discuss your requirements, visit your location for measurement and carry out agreed fabrication and fitting in Hassan and nearby places.",
+    `Hassan Engineering Works is a mobile welding service in Hassan, Karnataka, with ${experienceYears} years of experience. We work on steel gates, window grills, staircase and balcony railings, roofing sheds, and repairs. Call to discuss the work and arrange a visit to your location.`,
   aboutStamp: "MOBILE SERVICE\nHASSAN",
   aboutSideLabel: "WE COME TO YOUR LOCATION",
-  contactHeading: "Talk to us about your project",
+  contactHeading: "Contact Hassan Engineering Works",
   contactIntro:
-    "Looking for welding or fabrication near you in Hassan? Call or WhatsApp to discuss the work and arrange a site visit.",
+    "Mobile service in Hassan for steel gates, window grills, staircase and balcony railings, roofing sheds, and repairs. Call or WhatsApp to arrange a visit. Open 12 hours daily; call for exact hours.",
   contactEyebrow: "GET IN TOUCH",
-  addressLabel: "SERVICE AREA",
+  addressLabel: "ADDRESS",
+  hoursLabel: "WORKING HOURS",
   phoneLabel: "PHONE",
   whatsappContactLabel: "WHATSAPP",
   whatsappContactDescription: "Message us on WhatsApp",
-  mapTitle: "Map of the Hassan, Karnataka service area",
-  mapLabel: "Service area",
+  mapTitle: "Map to Hassan Engineering Works in Hassan, Karnataka",
+  mapLabel: "Address",
   closePreviewLabel: "Close design preview",
-  footerNote: "Mobile welding and fabrication in Hassan, Karnataka and nearby places.",
+  footerNote: `Mobile welding and fabrication in Hassan, Karnataka. ${experienceYears} years of experience.`,
   copyrightSymbol: "©",
   copyrightLabel: "All rights reserved.",
   mapEmbedUrl:
-    "https://maps.google.com/maps?q=Hassan%2C%20Karnataka&t=&z=11&ie=UTF8&iwloc=&output=embed",
+    "https://maps.google.com/maps?q=Besthara%20Beedi%2C%202nd%20Cross%2C%20near%20Vailabi%20Road%2C%20Hassan%2C%20Karnataka&t=&z=15&ie=UTF8&iwloc=&output=embed",
 };
 
 export const servicePages = [
@@ -211,7 +214,7 @@ export const servicePages = [
     image: "/images/railing-steel.svg",
     imageAlt: "Sample design illustration of a steel railing",
     intro:
-      "Hassan Engineering Works takes on custom metal fabrication and welding work in Hassan and nearby places. The work described here includes gates, window grills, steel railings, roofing shed frames, terrace metalwork and welding repairs.",
+      "Hassan Engineering Works takes on custom metal fabrication and welding work in Hassan and nearby places. The work described here includes steel gates, window grills, staircase and balcony railings, roofing shed frames, and welding repairs.",
     details: [
       {
         heading: "Start with the item and its measurements",
@@ -252,12 +255,12 @@ export const servicePages = [
     path: "/roofing-shed-works-hassan",
     title: "Roofing Shed Works in Hassan | Hassan Engineering Works",
     description:
-      "Discuss welded roofing shed frames and terrace metalwork with Hassan Engineering Works. Mobile measurement and fitting in Hassan and nearby places.",
+      "Discuss welded roofing shed frames with Hassan Engineering Works. Mobile measurement and fitting in Hassan and nearby places.",
     heading: "Roofing shed works in Hassan",
     image: "/images/roofing-shed.svg",
     imageAlt: "Sample design illustration of a welded roofing shed frame",
     intro:
-      "Hassan Engineering Works fabricates welded frames for roofing sheds and metalwork for terrace spaces in Hassan and nearby places. Each site has different dimensions and fitting needs, so contact us to discuss the location and intended use.",
+      "Hassan Engineering Works fabricates welded frames for roofing sheds in Hassan and nearby places. Each site has different dimensions and fitting needs, so contact us to discuss the location and intended use.",
     details: [
       {
         heading: "Discuss the site and intended use",
@@ -268,7 +271,7 @@ export const servicePages = [
         text: "The frame and fitting plan can be discussed after the site dimensions and requirements are understood. Any material or roofing details should be confirmed directly before work is agreed.",
       },
     ],
-    serviceName: "Welded roofing shed frames and terrace metalwork",
+    serviceName: "Welded roofing shed frames",
     related: ["steel-fabrication-hassan", "welding-works-hassan", "grill-and-railing-works-hassan"],
   },
 ];
@@ -292,6 +295,15 @@ export function getStructuredData(page) {
     url: `${siteUrl}/`,
     description: siteData.metaDescription,
     telephone: siteData.phoneDisplay,
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: siteData.businessAddress.streetAddress,
+      addressLocality: siteData.businessAddress.addressLocality,
+      addressRegion: siteData.businessAddress.addressRegion,
+      addressCountry: siteData.businessAddress.addressCountry,
+    },
+    logo: `${siteUrl}${siteData.logoImage}`,
+    image: `${siteUrl}${siteData.logoImage}`,
     areaServed: {
       "@type": "Place",
       name: siteData.serviceArea,
