@@ -5,7 +5,7 @@ export const siteData = {
   siteUrl,
   businessName: "Hassan Engineering Works",
   monogram: "Engineering Works",
-  logoImage: "/images/hassan-engineering-works-logo.png",
+  logoImage: "/images/hassan-engineering-works-logo.jpg",
   logoImageAlt: "Hassan Engineering Works logo",
   welderName: "SamiUlla Shariff",
   phone: "9972587697",
