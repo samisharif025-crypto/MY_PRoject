@@ -7,6 +7,9 @@ const initialForm = {
   mobile: "",
   place: "",
   work: "",
+  dimensions: "",
+  material: "",
+  neededWhen: "",
   details: "",
   contactConsent: false,
   website: "",
@@ -31,6 +34,10 @@ function makeQuoteWhatsAppUrl(quote, reference, submittedAt) {
     `Mobile: ${quote.mobile}`,
     `Place / area: ${quote.place}`,
     `Type of work: ${quote.work}`,
+    `Size / measurements: ${quote.dimensions || "Not provided"}`,
+    `Material: ${quote.material || "Not provided"}`,
+    `Date needed: ${quote.neededWhen || "Not provided"}`,
+    "Estimate: Not calculated for this quote form enquiry.",
     `Details: ${quote.details || "Not provided"}`,
     "Contact permission: Yes",
   ].join("\n");
@@ -79,7 +86,13 @@ export default function QuoteForm() {
         body: JSON.stringify({ ...validation.data, website: form.website }),
       });
       const data = await response.json();
-      if (!response.ok || data?.ok !== true || typeof data.reference !== "string" || typeof data.submittedAt !== "string") {
+      if (
+        !response.ok
+        || data?.ok !== true
+        || data.emailAccepted !== true
+        || typeof data.reference !== "string"
+        || typeof data.submittedAt !== "string"
+      ) {
         throw new Error(data?.error || "Your enquiry could not be sent. Please try again or call 9972587697.");
       }
 
@@ -176,6 +189,40 @@ export default function QuoteForm() {
                 <option value="">Choose a type of work</option>
                 {quoteWorkTypes.map((work) => <option key={work} value={work}>{work}</option>)}
               </select>
+            </label>
+
+            <label className="quote-field">
+              <span>Size / measurements <small>(optional)</small></span>
+              <input
+                type="text"
+                name="dimensions"
+                value={form.dimensions}
+                onChange={updateField}
+                maxLength={100}
+                placeholder="For example, 10 ft x 6 ft"
+              />
+            </label>
+
+            <label className="quote-field">
+              <span>Material <small>(optional)</small></span>
+              <select name="material" value={form.material} onChange={updateField}>
+                <option value="">Choose material</option>
+                <option value="MS">MS</option>
+                <option value="Stainless steel">Stainless steel</option>
+                <option value="Not sure">Not sure</option>
+              </select>
+            </label>
+
+            <label className="quote-field">
+              <span>When do you need the work? <small>(optional)</small></span>
+              <input
+                type="text"
+                name="neededWhen"
+                value={form.neededWhen}
+                onChange={updateField}
+                maxLength={100}
+                placeholder="For example, next month"
+              />
             </label>
 
             <label className="quote-field quote-field--full">

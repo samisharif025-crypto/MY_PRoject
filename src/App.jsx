@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ChatWidget from "./ChatWidget.jsx";
 import OwnerSettings from "./OwnerSettings.jsx";
 import QuoteForm from "./QuoteForm.jsx";
+import { projectCategories, projects } from "./data/projects.js";
 import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
@@ -110,75 +111,163 @@ function Services() {
   );
 }
 
-function DesignModal({ design, onClose }) {
+function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
+  const lightboxRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState("");
+  const project = items[currentIndex];
+
   useEffect(() => {
-    if (!design) return undefined;
+    if (!project) return undefined;
     const oldOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
     const handleKeyDown = (event) => {
       if (event.key === "Escape") onClose();
+      if (event.key === "ArrowLeft" && items.length > 1) onNavigate(-1);
+      if (event.key === "ArrowRight" && items.length > 1) onNavigate(1);
+      if (event.key === "Tab") {
+        const focusable = lightboxRef.current?.querySelectorAll("button:not(:disabled), a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === lightboxRef.current);
     };
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    closeButtonRef.current?.focus();
     return () => {
       document.body.style.overflow = oldOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      previousFocus?.focus?.();
     };
-  }, [design, onClose]);
+  }, [Boolean(project), items.length, onClose, onNavigate]);
 
-  if (!design) return null;
+  if (!project) return null;
 
-  const message = `${siteData.designMessage}${design.title}. ${siteData.whatsappMessage}`;
+  const toggleFullscreen = async () => {
+    setFullscreenError("");
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (lightboxRef.current?.requestFullscreen) {
+        await lightboxRef.current.requestFullscreen();
+      } else {
+        setFullscreenError("Full-screen viewing is not supported by this browser.");
+      }
+    } catch {
+      setFullscreenError("Full-screen viewing could not be opened on this device.");
+    }
+  };
+  const projectAlt = project.alt
+    || `${project.title}, ${project.category.toLowerCase()} project by Hassan Engineering Works${project.location ? ` in ${project.location}` : " in Hassan, Karnataka"}`;
+
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" onClick={onClose}>
-      <div className="lightbox-panel" onClick={(event) => event.stopPropagation()}>
-        <button className="lightbox-close" type="button" aria-label={siteData.closePreviewLabel} onClick={onClose}>×</button>
-        <div className="lightbox-image-wrap">
-          <img src={design.image} alt={design.alt} />
-          <span className="sample-badge">{design.badgeLabel || siteData.sampleLabel}</span>
+    <div className="project-lightbox-backdrop" onClick={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <div className="project-lightbox" ref={lightboxRef} role="dialog" aria-modal="true" aria-labelledby="project-lightbox-title">
+        <div className="project-lightbox-toolbar">
+          <button className="project-lightbox-action" type="button" onClick={toggleFullscreen} aria-pressed={isFullscreen}>
+            {isFullscreen ? "Exit full screen" : "View full screen"}
+          </button>
+          <button className="project-lightbox-close" ref={closeButtonRef} type="button" aria-label="Close project photo" onClick={onClose}>×</button>
         </div>
-        <div className="lightbox-details">
+        <div className="project-lightbox-image-row">
+          <button
+            className="project-lightbox-nav"
+            type="button"
+            aria-label="Previous project photo"
+            disabled={items.length < 2}
+            onClick={() => onNavigate(-1)}
+          >
+            <span aria-hidden="true">‹</span><span>Previous</span>
+          </button>
+          <img className="project-lightbox-image" src={project.image} alt={projectAlt} decoding="async" />
+          <button
+            className="project-lightbox-nav"
+            type="button"
+            aria-label="Next project photo"
+            disabled={items.length < 2}
+            onClick={() => onNavigate(1)}
+          >
+            <span>Next</span><span aria-hidden="true">›</span>
+          </button>
+        </div>
+        <div className="project-lightbox-details">
           <div>
-            <span className="design-category">{design.category}</span>
-            <h2 id="lightbox-title">{design.title}</h2>
-            <p>{design.detail}</p>
+            <span className="project-category">{project.category}</span>
+            <h2 id="project-lightbox-title">{project.title}</h2>
+            {project.description && <p>{project.description}</p>}
+            {project.location && <p className="project-location">{project.location}</p>}
+            {project.completionDate && <p><time dateTime={project.completionDate}>{project.completionDate}</time></p>}
           </div>
-          <a className="button button--orange lightbox-cta" href={makeWhatsAppUrl(message)} target="_blank" rel="noreferrer">
-            {siteData.sendDesignLabel}<ArrowIcon />
-          </a>
+          <p className="project-lightbox-count" aria-live="polite">{currentIndex + 1} of {items.length}</p>
+          {fullscreenError && <p className="project-fullscreen-error" role="status">{fullscreenError}</p>}
         </div>
       </div>
     </div>
   );
 }
 
-function DesignCard({ design, onSelect }) {
+function ProjectCard({ project, onOpen }) {
+  const imageAlt = project.alt
+    || `${project.title}, ${project.category.toLowerCase()} project by Hassan Engineering Works${project.location ? ` in ${project.location}` : " in Hassan, Karnataka"}`;
+
   return (
-    <button className="design-card" type="button" onClick={() => onSelect(design)}>
-      <span className="design-image-wrap">
-        <img src={design.image} alt={design.alt} loading="lazy" decoding="async" />
-        <span className="sample-badge">{design.badgeLabel || siteData.sampleLabel}</span>
-        <span className="design-open" aria-hidden="true"><ArrowIcon /></span>
-      </span>
-      <span className="design-card-caption">
-        <span><small>{design.category}</small><strong>{design.title}</strong></span>
-        <ArrowIcon />
-      </span>
-    </button>
+    <article className="project-card">
+      <button className="project-card-image-button" type="button" onClick={onOpen} aria-label={`View project photo: ${project.title}`}>
+        <img className="project-card-image" src={project.image} alt={imageAlt} loading="lazy" decoding="async" />
+        <span className="project-card-open">View photo</span>
+      </button>
+      <div className="project-card-copy">
+        <span className="project-category">{project.category}</span>
+        <h3>{project.title}</h3>
+        {project.description && <p>{project.description}</p>}
+        {(project.location || project.completionDate) && (
+          <div className="project-card-meta">
+            {project.location && <span>{project.location}</span>}
+            {project.completionDate && <time dateTime={project.completionDate}>{project.completionDate}</time>}
+          </div>
+        )}
+      </div>
+    </article>
   );
 }
 
 function Gallery() {
-  const [activeFilter, setActiveFilter] = useState("All");
-  const [selectedDesign, setSelectedDesign] = useState(null);
-  const visibleDesigns = activeFilter === "All"
-    ? siteData.gallery
-    : siteData.gallery.filter((design) => design.category === activeFilter);
+  const [activeFilter, setActiveFilter] = useState(projectCategories[0]);
+  const [selectedIndex, setSelectedIndex] = useState(null);
+  const visibleProjects = useMemo(
+    () => activeFilter === projectCategories[0]
+      ? projects
+      : projects.filter((project) => project.category === activeFilter),
+    [activeFilter],
+  );
+  const closeLightbox = useCallback(() => setSelectedIndex(null), []);
+  const navigateLightbox = useCallback((offset) => {
+    setSelectedIndex((current) => current === null || !visibleProjects.length
+      ? null
+      : (current + offset + visibleProjects.length) % visibleProjects.length);
+  }, [visibleProjects.length]);
 
   return (
     <section className="section gallery-section" id="gallery">
       <SectionHeading eyebrow={siteData.galleryEyebrow} title={siteData.galleryHeading} intro={siteData.galleryIntro} />
-      <div className="filter-list" aria-label={siteData.filterLabel}>
-        {siteData.galleryFilters.map((filter) => (
+      <div className="filter-list" role="group" aria-label={siteData.galleryFilterLabel}>
+        {projectCategories.map((filter) => (
           <button
             className={`filter-button${activeFilter === filter ? " is-active" : ""}`}
             type="button"
@@ -190,24 +279,42 @@ function Gallery() {
           </button>
         ))}
       </div>
-      <div className="design-grid">
-        {visibleDesigns.map((design) => (
-          <DesignCard key={design.id} design={design} onSelect={setSelectedDesign} />
-        ))}
-      </div>
-      <section className="ai-illustrations" aria-label={siteData.aiIllustrationsHeading}>
-        <SectionHeading
-          eyebrow={siteData.aiIllustrationLabel}
-          title={siteData.aiIllustrationsHeading}
-          intro={siteData.aiIllustrationsIntro}
-        />
-        <div className="design-grid ai-illustration-grid">
-          {siteData.aiIllustrations.map((design) => (
-            <DesignCard key={design.id} design={design} onSelect={setSelectedDesign} />
+      {visibleProjects.length ? (
+        <div className="project-grid">
+          {visibleProjects.map((project, index) => (
+            <ProjectCard key={project.id} project={project} onOpen={() => setSelectedIndex(index)} />
           ))}
         </div>
-      </section>
-      <DesignModal design={selectedDesign} onClose={() => setSelectedDesign(null)} />
+      ) : (
+        <div className="project-empty" role="status">
+          <p className="project-empty-eyebrow">REAL PHOTOS ONLY</p>
+          <h3>{projects.length ? siteData.galleryNoCategoryTitle : siteData.galleryEmptyTitle}</h3>
+          <p>{projects.length ? siteData.galleryNoCategoryText : siteData.galleryEmptyText}</p>
+          {!projects.length && <p className="project-upload-path">Upload photos to <code>public/images/projects/</code>, then add their details in <code>src/data/projects.js</code>.</p>}
+        </div>
+      )}
+      <aside className="project-enquiry" aria-labelledby="project-enquiry-title">
+        <div>
+          <p className="eyebrow"><span />{siteData.galleryContactEyebrow}</p>
+          <h3 id="project-enquiry-title">{siteData.galleryContactHeading}</h3>
+          <p>{siteData.galleryContactIntro}</p>
+        </div>
+        <div className="project-enquiry-actions">
+          <a className="button button--orange" href={siteData.phoneLink}><PhoneIcon />{siteData.callNowLabel}</a>
+          <a className="button button--outline" href={makeWhatsAppUrl(siteData.whatsappMessage)} target="_blank" rel="noopener noreferrer">
+            {siteData.whatsappLabel}<ArrowIcon />
+          </a>
+          <a className="button button--outline" href="#contact">{siteData.galleryContactButtonLabel}<ArrowIcon /></a>
+        </div>
+      </aside>
+      {selectedIndex !== null && (
+        <ProjectLightbox
+          items={visibleProjects}
+          currentIndex={selectedIndex}
+          onNavigate={navigateLightbox}
+          onClose={closeLightbox}
+        />
+      )}
     </section>
   );
 }
@@ -337,7 +444,7 @@ function ServicePage({ page }) {
           </div>
           <figure className="service-hero-visual">
             <img src={page.image} alt={page.imageAlt} fetchpriority="high" />
-            <figcaption>{siteData.sampleLabel} — an illustration for discussion, not a completed-job photograph.</figcaption>
+            <figcaption>{siteData.heroSampleLabel} — an illustration for discussion, not a completed-job photograph.</figcaption>
           </figure>
         </section>
         <section className="service-details" aria-label={`${page.serviceName} details`}>

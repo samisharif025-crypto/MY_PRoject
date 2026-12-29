@@ -7,6 +7,9 @@ const validSubmission = {
   mobile: "9876543210",
   place: "  Hassan  ",
   work: "Gate",
+  dimensions: "  10 ft x 6 ft  ",
+  material: "MS",
+  neededWhen: "  Next month  ",
   details: "  Main entrance gate  ",
   contactConsent: true,
   website: "",
@@ -28,10 +31,26 @@ test("validates and normalizes a quote request", () => {
       mobile: "9876543210",
       place: "Hassan",
       work: "Gate",
+      dimensions: "10 ft x 6 ft",
+      material: "MS",
+      neededWhen: "Next month",
       details: "Main entrance gate",
       contactConsent: true,
     },
   });
+});
+
+test("keeps optional measurements, material, and timing fields in every enquiry", () => {
+  const result = validateQuoteForm({
+    ...validSubmission,
+    dimensions: "",
+    material: "",
+    neededWhen: "",
+  });
+
+  assert.equal(result.data.dimensions, "");
+  assert.equal(result.data.material, "");
+  assert.equal(result.data.neededWhen, "");
 });
 
 test("rejects invalid Indian numbers, work types, and missing consent", () => {
@@ -48,4 +67,6 @@ test("rejects honeypot submissions and oversized details", () => {
 test("rejects overlong names and places without truncating them", () => {
   assert.match(validateQuoteForm({ ...validSubmission, name: "x".repeat(81) }).error, /80 characters/);
   assert.match(validateQuoteForm({ ...validSubmission, place: "x".repeat(121) }).error, /120 characters/);
+  assert.match(validateQuoteForm({ ...validSubmission, dimensions: "x".repeat(101) }).error, /100 characters/);
+  assert.match(validateQuoteForm({ ...validSubmission, material: "Aluminium" }).error, /valid material/);
 });

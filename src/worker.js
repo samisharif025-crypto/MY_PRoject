@@ -1,6 +1,7 @@
 import googleVerificationFile from "../public/google430c01e953578366.html";
 import { extractModelReply } from "./chat/modelResponse.js";
 import { validateQuote } from "./chat/quote.js";
+import { isEmailDeliveryConfigured, sendEnquiryEmail } from "./emailDelivery.js";
 import { validateQuoteForm } from "./quoteForm.js";
 import { calculateRoofEstimate, normalizeRoofSettings } from "./roofEstimate.js";
 
@@ -141,9 +142,10 @@ async function handleQuote(request, env) {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return jsonResponse({ error: "Content-Type must be application/json." }, 415);
   }
-  if (!env.DB || !env.CHAT_RATE_LIMIT) {
-    return jsonResponse({ error: "Quotation storage is not configured yet." }, 503);
+  if (!isEmailDeliveryConfigured(env)) {
+    return jsonResponse({ error: "Email delivery is not configured yet. Please call 9972587697." }, 503);
   }
+  if (!env.CHAT_RATE_LIMIT) return jsonResponse({ error: "Quotation rate limiting is not configured." }, 503);
 
   const parsed = await readJson(request);
   if (parsed.error) return parsed.error;
@@ -159,28 +161,55 @@ async function handleQuote(request, env) {
     return jsonResponse({ error: "Please wait a moment before submitting again." }, 429);
   }
 
-  try {
-    await env.DB.prepare(
-      `INSERT INTO quotations
-        (id, name, mobile, area, work_type, dimensions, material, needed_when)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        crypto.randomUUID(),
-        quote.name,
-        quote.mobile,
-        quote.area,
-        quote.workType,
-        quote.dimensions,
-        quote.material,
-        quote.neededWhen,
-      )
-      .run();
-    return jsonResponse({ ok: true });
-  } catch {
-    console.error("Confirmed quotation could not be stored in D1.");
-    return jsonResponse({ error: "The quotation could not be saved. Please call 9972587697." }, 500);
+  const submitted = new Date();
+  const reference = createQuoteReference();
+  const submittedAtLabel = `${formatQuoteTimestamp(submitted)} IST`;
+  const subject = `New quote: ${quote.workType} - ${quote.name} - ${quote.area}`;
+  const delivery = await sendEnquiryEmail(env, {
+    subject,
+    message: formatQuoteEmail(
+      reference,
+      submittedAtLabel,
+      {
+        ...quote,
+        place: quote.area,
+        work: quote.workType,
+      },
+    ),
+  });
+  if (!delivery.sent) {
+    return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
   }
+
+  let stored = false;
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO quotations
+          (id, name, mobile, area, work_type, dimensions, material, needed_when)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
+          crypto.randomUUID(),
+          quote.name,
+          quote.mobile,
+          quote.area,
+          quote.workType,
+          quote.dimensions,
+          quote.material,
+          quote.neededWhen,
+        )
+        .run();
+      stored = true;
+    } catch (error) {
+      console.error(
+        "Quotation email was accepted, but its D1 copy could not be stored:",
+        error instanceof Error ? error.name : "Unknown storage error",
+      );
+    }
+  }
+
+  return jsonResponse({ ok: true, emailAccepted: true, reference, submittedAt: submitted.toISOString(), stored });
 }
 
 function formatQuoteTimestamp(date) {
@@ -197,6 +226,24 @@ function createQuoteReference() {
   return `HEW-${1000 + (randomValue[0] % 9000)}`;
 }
 
+function formatQuoteEmail(reference, submittedAtLabel, quote, estimate = "Not calculated for this enquiry.") {
+  return [
+    `Reference: ${reference}`,
+    `Date and time: ${submittedAtLabel}`,
+    "",
+    `Name: ${quote.name}`,
+    `Mobile number: ${quote.mobile}`,
+    `Village / area: ${quote.place || quote.area || "Not provided"}`,
+    `Work type: ${quote.work || quote.workType || "Not provided"}`,
+    `Size / measurements: ${quote.dimensions || "Not provided"}`,
+    `Material: ${quote.material || "Not provided"}`,
+    `Date needed: ${quote.neededWhen || "Not provided"}`,
+    `Estimate: ${estimate}`,
+    `Details: ${quote.details || "Not provided"}`,
+    "Contact permission: Yes",
+  ].join("\n");
+}
+
 async function handleQuoteForm(request, env) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Use POST to submit a quote request." }, 405);
@@ -205,9 +252,10 @@ async function handleQuoteForm(request, env) {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return jsonResponse({ error: "Content-Type must be application/json." }, 415);
   }
-  if (typeof env.WEB3FORMS_ACCESS_KEY !== "string" || !env.WEB3FORMS_ACCESS_KEY || !env.CHAT_RATE_LIMIT) {
-    return jsonResponse({ error: "Quote email is not configured yet. Please call 9972587697." }, 503);
+  if (!isEmailDeliveryConfigured(env)) {
+    return jsonResponse({ error: "Email delivery is not configured yet. Please call 9972587697." }, 503);
   }
+  if (!env.CHAT_RATE_LIMIT) return jsonResponse({ error: "Quote rate limiting is not configured." }, 503);
 
   const parsed = await readJson(request);
   if (parsed.error) return parsed.error;
@@ -223,49 +271,15 @@ async function handleQuoteForm(request, env) {
   const submittedAt = submitted.toISOString();
   const submittedAtLabel = `${formatQuoteTimestamp(submitted)} IST`;
   const subject = `New quote: ${quote.work} - ${quote.name} - ${quote.place}`;
-  const message = [
-    `Reference number: ${reference}`,
-    `Date and time: ${submittedAtLabel}`,
-    "",
-    `Name: ${quote.name}`,
-    `Mobile number: ${quote.mobile}`,
-    `Place / area: ${quote.place}`,
-    `Type of work: ${quote.work}`,
-    `Details: ${quote.details || "Not provided"}`,
-    "Contact permission: Yes",
-  ].join("\n");
-
-  try {
-    const response = await fetch("https://api.web3forms.com/submit", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        access_key: env.WEB3FORMS_ACCESS_KEY,
-        subject,
-        from_name: "Hassan Engineering Works website",
-        message,
-        reference,
-        submitted_at: submittedAtLabel,
-        name: quote.name,
-        mobile: quote.mobile,
-        place: quote.place,
-        work: quote.work,
-        details: quote.details || "Not provided",
-        contact_permission: "Yes",
-      }),
-    });
-    const result = await response.json();
-    if (!response.ok || result?.success !== true) {
-      console.error("Web3Forms did not accept a quote enquiry.", response.status);
-      return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
-    }
-
-    return jsonResponse({ ok: true, reference, submittedAt });
-  } catch (error) {
-    const errorType = error instanceof Error ? error.name : "Unknown delivery error";
-    console.error("Quote form email delivery failed:", errorType);
+  const delivery = await sendEnquiryEmail(env, {
+    subject,
+    message: formatQuoteEmail(reference, submittedAtLabel, quote),
+  });
+  if (!delivery.sent) {
     return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
   }
+
+  return jsonResponse({ ok: true, emailAccepted: true, reference, submittedAt });
 }
 
 function strictSameOrigin(request) {
@@ -467,12 +481,17 @@ async function handleRoofCalculation(request, env) {
   }
 }
 
-function formatRoofEstimateEmail(reference, name, mobile, input, estimate) {
+function formatRoofEstimateEmail(reference, name, mobile, input, estimate, neededWhen) {
   const lines = [
     `Reference: ${reference}`,
     `Date and time: ${formatQuoteTimestamp(new Date())} IST`,
     `Name: ${name}`,
     `Mobile: ${mobile}`,
+    "Village / area: " + input.location,
+    "Work type: Roofing shed estimate",
+    `Size / measurements: ${input.length} x ${input.width} x ${input.height}`,
+    `Material: ${input.sheetType}; pipe ${input.pipeOption}`,
+    `Date needed: ${neededWhen || "Not provided"}`,
     `Length: ${input.length}`,
     `Width: ${input.width}`,
     `Height: ${input.height}`,
@@ -483,45 +502,31 @@ function formatRoofEstimateEmail(reference, name, mobile, input, estimate) {
     `Location: ${input.location}`,
     "Contact permission: Yes",
   ];
-  if (estimate.areaSqFt !== undefined) lines.push(`Roof area including configured slope and overhang: ${estimate.areaSqFt} sq ft`);
+  if (estimate.areaSqFt !== undefined) lines.push(`Estimate: Roof area including configured slope and overhang: ${estimate.areaSqFt} sq ft`);
   if (estimate.complete) {
     lines.push(
       `Materials: ${JSON.stringify(estimate.materials)}`,
-      `Approximate price range: INR ${estimate.priceRangeInr.low}–${estimate.priceRangeInr.high}`,
+      `Approximate price range: INR ${estimate.priceRangeInr.low}-${estimate.priceRangeInr.high}`,
     );
   } else {
-    lines.push("Materials and/or rates are not fully configured; owner confirmation is required.");
+    lines.push("Estimate: Materials and/or rates are not fully configured; owner confirmation is required.");
   }
   lines.push("Final price and design to be confirmed after a site visit.");
   return lines.join("\n");
 }
 
-async function notifyRoofEnquiry(env, reference, name, mobile, input, estimate) {
-  if (typeof env.WEB3FORMS_ACCESS_KEY !== "string" || !env.WEB3FORMS_ACCESS_KEY) {
+async function notifyRoofEnquiry(env, reference, name, mobile, input, estimate, neededWhen) {
+  if (!isEmailDeliveryConfigured(env)) {
     return { sent: false, error: "Email notification is not configured." };
   }
   const subject = `Roof estimate enquiry ${reference} - ${name} - ${input.location}`;
-  try {
-    const response = await fetch("https://api.web3forms.com/submit", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        access_key: env.WEB3FORMS_ACCESS_KEY,
-        subject,
-        from_name: "Hassan Engineering Works website",
-        message: formatRoofEstimateEmail(reference, name, mobile, input, estimate),
-      }),
-    });
-    const result = await response.json();
-    if (!response.ok || result?.success !== true) {
-      console.error("Web3Forms did not accept a roof enquiry.", response.status);
-      return { sent: false, error: "Email notification was not accepted." };
-    }
-    return { sent: true };
-  } catch (error) {
-    console.error("Roof enquiry email failed:", error instanceof Error ? error.name : "Unknown delivery error");
-    return { sent: false, error: "Email notification could not be delivered." };
-  }
+  const delivery = await sendEnquiryEmail(env, {
+    subject,
+    message: formatRoofEstimateEmail(reference, name, mobile, input, estimate, neededWhen),
+  });
+  return delivery.sent
+    ? { sent: true }
+    : { sent: false, error: delivery.error || "Email notification was not accepted." };
 }
 
 async function handleRoofSubmission(request, env) {
@@ -529,6 +534,9 @@ async function handleRoofSubmission(request, env) {
   if (!isSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (!isEmailDeliveryConfigured(env)) {
+    return jsonResponse({ error: "Email delivery is not configured yet. Please call 9972587697." }, 503);
   }
   if (!env.DB || !env.CHAT_RATE_LIMIT) return jsonResponse({ error: "Enquiry storage is not configured." }, 503);
   const parsed = await readJson(request);
@@ -538,6 +546,8 @@ async function handleRoofSubmission(request, env) {
   if (
     !name || name.length > 80
     || typeof data?.mobile !== "string" || !/^[6-9]\d{9}$/.test(data.mobile)
+    || typeof data?.neededWhen !== "string" || data.neededWhen.trim().length < 2 || data.neededWhen.trim().length > 100
+    || /[\r\n]/.test(data.neededWhen)
     || data?.consent !== true
     || typeof data?.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.requestId)
     || !data?.roofInput || typeof data.roofInput !== "object" || Array.isArray(data.roofInput)
@@ -553,7 +563,8 @@ async function handleRoofSubmission(request, env) {
     const existing = await env.DB.prepare(
       "SELECT reference, roof_input_json, estimate_json, name, mobile, notification_status FROM roof_estimate_enquiries WHERE id = ?",
     ).bind(data.requestId).first();
-    const inputJson = JSON.stringify(data.roofInput);
+    const neededWhen = data.neededWhen.trim().replace(/\s+/g, " ");
+    const inputJson = JSON.stringify({ ...data.roofInput, neededWhen });
     if (existing && (existing.roof_input_json !== inputJson || existing.name !== name || existing.mobile !== data.mobile)) {
       return jsonResponse({ error: "This enquiry reference was already used for different details." }, 409);
     }
@@ -578,7 +589,15 @@ async function handleRoofSubmission(request, env) {
     if (existing?.notification_status === "sent") {
       return jsonResponse({ ok: true, saved: true, notificationSent: true, reference });
     }
-    const notification = await notifyRoofEnquiry(env, reference, name, data.mobile, data.roofInput, savedEstimate);
+    const notification = await notifyRoofEnquiry(
+      env,
+      reference,
+      name,
+      data.mobile,
+      data.roofInput,
+      savedEstimate,
+      neededWhen,
+    );
     await env.DB.prepare(
       "UPDATE roof_estimate_enquiries SET notification_status = ? WHERE id = ?",
     ).bind(notification.sent ? "sent" : "failed", data.requestId).run();

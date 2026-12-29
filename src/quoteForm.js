@@ -21,6 +21,9 @@ export function validateQuoteForm(input) {
   const mobile = typeof input.mobile === "string" ? input.mobile.trim() : "";
   const place = normalizeSingleLine(input.place);
   const work = normalizeSingleLine(input.work);
+  const dimensions = normalizeSingleLine(input.dimensions);
+  const material = normalizeSingleLine(input.material);
+  const neededWhen = normalizeSingleLine(input.neededWhen);
   const details = input.details === undefined || input.details === null
     ? ""
     : typeof input.details === "string"
@@ -41,6 +44,11 @@ export function validateQuoteForm(input) {
   if (!place) return { error: "Please enter your place or area." };
   if (place.length > 120) return { error: "Place or area must be 120 characters or fewer." };
   if (!quoteWorkTypes.includes(work)) return { error: "Select a type of work." };
+  if (dimensions.length > 100) return { error: "Size or measurements must be 100 characters or fewer." };
+  if (!["", "MS", "Stainless steel", "Not sure"].includes(material)) {
+    return { error: "Select a valid material." };
+  }
+  if (neededWhen.length > 100) return { error: "When needed must be 100 characters or fewer." };
   if (details === null || details.length > 2000) {
     return { error: "Details must be 2000 characters or fewer." };
   }
@@ -54,6 +62,9 @@ export function validateQuoteForm(input) {
       mobile,
       place,
       work,
+      dimensions,
+      material,
+      neededWhen,
       details,
       contactConsent: true,
     },

@@ -17,6 +17,18 @@ const initialMessages = [
 
 const roofFieldOrder = ["length", "width", "height", "slope", "sheetType", "pipeOption", "openSides", "location"];
 
+const roofNeededWhenPrompts = {
+  en: "When do you need the roofing work?",
+  kn: "ರೂಫಿಂಗ್ ಕೆಲಸ ಯಾವಾಗ ಬೇಕು?",
+  roman: "Roofing kelasa yaavaga beku?",
+};
+
+const roofNeededWhenLabels = {
+  en: "Date needed",
+  kn: "ಬೇಕಾಗುವ ಸಮಯ",
+  roman: "Yaavaga beku",
+};
+
 const roofFieldPrompts = {
   en: {
     length: "What is the roof length? Include ft or m (for example, 20 ft).",
@@ -211,6 +223,7 @@ function roofConfirmation(roof) {
     `${labels[7]}: ${input.location}`,
     `${labels[8]}: ${name}`,
     `${labels[9]}: ${mobile}`,
+    `${roofNeededWhenLabels[language]}: ${roof.neededWhen || "Not provided"}`,
     estimateIntro(estimate, language),
   ].join("\n");
   if (language === "kn") return `ಅಂದಾಜು ವಿನಂತಿಯ ವಿವರಗಳು:\n${details}\n\nಈ ವಿವರಗಳನ್ನು ಮಾಲೀಕರಿಗೆ ಕಳುಹಿಸಬೇಕೇ?`;
@@ -422,6 +435,7 @@ export default function ChatWidget() {
         language,
         name: "",
         mobile: "",
+        neededWhen: "",
         estimate: null,
         requestId: crypto.randomUUID(),
       };
@@ -488,7 +502,18 @@ export default function ChatWidget() {
         appendAssistant(localRoofPrompt(roofFieldOrder[nextStep], roofEstimate.language, roofEstimate.options));
         return;
       }
-      await calculateRoof(roofEstimate, roofInput);
+      setRoofEstimate({ ...roofEstimate, input: roofInput, stage: "neededWhen" });
+      appendAssistant(roofNeededWhenPrompts[roofEstimate.language]);
+      return;
+    }
+
+    if (roofEstimate.stage === "neededWhen") {
+      const neededWhen = text.trim().replace(/\s+/g, " ");
+      if (neededWhen.length < 2 || neededWhen.length > 100 || /[\r\n]/.test(text)) {
+        appendAssistant(roofNeededWhenPrompts[roofEstimate.language]);
+        return;
+      }
+      await calculateRoof({ ...roofEstimate, neededWhen }, roofEstimate.input);
       return;
     }
 
@@ -540,6 +565,7 @@ export default function ChatWidget() {
           requestId: roofEstimate.requestId,
           name: roofEstimate.name,
           mobile: roofEstimate.mobile,
+          neededWhen: roofEstimate.neededWhen,
           consent: true,
           roofInput: roofEstimate.input,
         }),
@@ -639,7 +665,7 @@ export default function ChatWidget() {
         body: JSON.stringify({ confirmed: true, quote: validation.quote }),
       });
       const data = await response.json();
-      if (!response.ok || data.ok !== true) {
+      if (!response.ok || data.ok !== true || data.emailAccepted !== true) {
         throw new Error(data.error || "The quotation could not be submitted.");
       }
 
