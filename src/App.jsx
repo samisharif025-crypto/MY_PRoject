@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { siteData } from "./data/siteData.js";
+import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
   return (
@@ -21,16 +21,16 @@ function makeWhatsAppUrl(message) {
   return `${siteData.whatsappLink}?text=${encodeURIComponent(message)}`;
 }
 
-function Header() {
+function Header({ isHome = true }) {
   return (
     <header className="site-header">
-      <a className="brand" href="#home" aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
+      <a className="brand" href={isHome ? "#home" : "/"} aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
         <span className="brand-mark" aria-hidden="true">{siteData.monogram}</span>
         <span className="brand-name">{siteData.businessName}</span>
       </a>
       <nav className="desktop-nav" aria-label={siteData.navigationLabel}>
         {siteData.navigation.map((item) => (
-          <a key={item.href} href={item.href}>{item.label}</a>
+          <a key={item.href} href={isHome ? item.href : `/${item.href}`}>{item.label}</a>
         ))}
       </nav>
       <a className="button button--small button--orange header-call" href={siteData.phoneLink}>
@@ -43,7 +43,7 @@ function Header() {
 function Hero() {
   return (
     <section className="hero" id="home">
-      <img className="hero-image" src={siteData.heroImage} alt={siteData.heroImageAlt} loading="eager" />
+      <img className="hero-image" src={siteData.heroImage} alt={siteData.heroImageAlt} loading="eager" fetchpriority="high" />
       <div className="hero-shade" />
       <span className="hero-sample-label">{siteData.heroSampleLabel}</span>
       <div className="hero-content">
@@ -88,14 +88,19 @@ function Services() {
       <SectionHeading eyebrow={siteData.servicesEyebrow} title={siteData.servicesHeading} intro={siteData.servicesIntro} />
       <div className="services-grid">
         {siteData.services.map((service) => (
-          <article className="service-card" key={service.number}>
+          <a
+            className="service-card"
+            href={service.href || "#contact"}
+            key={service.number}
+            aria-label={`${service.name}: ${service.detail}`}
+          >
             <span className="service-number">{service.number}</span>
             <div className="service-card-bottom">
               <h3>{service.name}</h3>
               <p>{service.detail}</p>
             </div>
             <span className="service-arrow" aria-hidden="true"><ArrowIcon /></span>
-          </article>
+          </a>
         ))}
       </div>
     </section>
@@ -261,7 +266,7 @@ function Contact() {
 function Footer() {
   return (
     <footer className="site-footer">
-      <a className="brand" href="#home" aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
+      <a className="brand" href="/" aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
         <span className="brand-mark" aria-hidden="true">{siteData.monogram}</span>
         <span className="brand-name">{siteData.businessName}</span>
       </a>
@@ -281,15 +286,91 @@ function MobileContactBar() {
   );
 }
 
-function updateSearchMetadata() {
-  document.title = siteData.pageTitle;
-  let description = document.querySelector('meta[name="description"]');
-  if (!description) {
-    description = document.createElement("meta");
-    description.name = "description";
-    document.head.append(description);
-  }
-  description.content = siteData.metaDescription;
+function ServicePage({ page }) {
+  const relatedPages = page.related
+    .map((slug) => servicePages.find((service) => service.path === `/${slug}`))
+    .filter(Boolean);
+
+  return (
+    <>
+      <Header isHome={false} />
+      <main className="service-page">
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a><span aria-hidden="true">/</span><a href="/#services">Services</a><span aria-hidden="true">/</span><span>{page.heading}</span>
+        </nav>
+        <section className="service-hero">
+          <div className="service-hero-copy">
+            <p className="eyebrow"><span />{siteData.serviceArea}</p>
+            <h1>{page.heading}</h1>
+            <p className="service-intro">{page.intro}</p>
+            <div className="hero-actions">
+              <a className="button button--orange" href={siteData.phoneLink}><PhoneIcon />{siteData.callLabel}</a>
+              <a className="button button--outline" href={makeWhatsAppUrl(`Hello, I would like to enquire about ${page.serviceName} in Hassan.`)} target="_blank" rel="noreferrer">
+                {siteData.whatsappLabel}<ArrowIcon />
+              </a>
+            </div>
+          </div>
+          <figure className="service-hero-visual">
+            <img src={page.image} alt={page.imageAlt} fetchpriority="high" />
+            <figcaption>{siteData.sampleLabel} — an illustration for discussion, not a completed-job photograph.</figcaption>
+          </figure>
+        </section>
+        <section className="service-details" aria-label={`${page.serviceName} details`}>
+          {page.details.map((detail) => (
+            <article key={detail.heading}>
+              <h2>{detail.heading}</h2>
+              <p>{detail.text}</p>
+            </article>
+          ))}
+        </section>
+        <section className="service-related">
+          <div>
+            <p className="eyebrow"><span />MORE SERVICES</p>
+            <h2>Other fabrication work in Hassan</h2>
+          </div>
+          <ul>
+            {relatedPages.map((related) => (
+              <li key={related.path}><a href={`${related.path}/`}>{related.serviceName}<ArrowIcon /></a></li>
+            ))}
+          </ul>
+        </section>
+        <section className="service-contact">
+          <div>
+            <p className="eyebrow"><span />HASSAN AND NEARBY PLACES</p>
+            <h2>Discuss your measurements and requirements</h2>
+            <p>Call or send a WhatsApp message to describe the work and arrange a suitable site visit.</p>
+          </div>
+          <div className="hero-actions">
+            <a className="button button--orange" href={siteData.phoneLink}><PhoneIcon />{siteData.callNowLabel}</a>
+            <a className="button button--outline" href={makeWhatsAppUrl(siteData.whatsappMessage)} target="_blank" rel="noreferrer">
+              {siteData.whatsappLabel}<ArrowIcon />
+            </a>
+          </div>
+        </section>
+      </main>
+      <Footer />
+      <MobileContactBar />
+    </>
+  );
+}
+
+function updateSearchMetadata(page) {
+  const title = page ? page.title : siteData.pageTitle;
+  const description = page ? page.description : siteData.metaDescription;
+  const canonicalUrl = getCanonicalUrl(page);
+  document.title = title;
+  const setMeta = (selector, content) => {
+    const element = document.querySelector(selector);
+    if (element) element.content = content;
+  };
+  setMeta('meta[name="description"]', description);
+  setMeta('meta[property="og:title"]', title);
+  setMeta('meta[property="og:description"]', description);
+  setMeta('meta[property="og:url"]', canonicalUrl);
+  setMeta('meta[name="twitter:title"]', title);
+  setMeta('meta[name="twitter:description"]', description);
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.href = canonicalUrl;
 
   let schema = document.getElementById("local-business-schema");
   if (!schema) {
@@ -298,28 +379,21 @@ function updateSearchMetadata() {
     schema.type = "application/ld+json";
     document.head.append(schema);
   }
-  schema.textContent = JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": siteData.schemaType,
-    name: siteData.businessName,
-    description: siteData.metaDescription,
-    telephone: siteData.phoneDisplay,
-    areaServed: {
-      "@type": "Place",
-      name: siteData.serviceArea,
-    },
-    knowsAbout: siteData.services.map((service) => service.name),
-  });
+  schema.textContent = JSON.stringify(getStructuredData(page));
 }
 
-export default function App() {
+export default function App({ pathname = "/" }) {
+  const page = getServicePage(pathname);
+
   useEffect(() => {
-    updateSearchMetadata();
-  }, []);
+    updateSearchMetadata(page);
+  }, [page]);
+
+  if (page) return <ServicePage page={page} />;
 
   return (
     <>
-      <Header />
+      <Header isHome />
       <main>
         <Hero />
         <Services />

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hassan-engineering-works.samisharif025.workers.dev/sitemap.xml
