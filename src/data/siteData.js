@@ -20,12 +20,11 @@ export const siteData = {
   designMessage: "Hello, I am interested in this design: ",
   serviceArea: "Hassan, Karnataka and nearby places",
   businessAddress: {
-    streetAddress: "Besthara Beedi, 2nd Cross, near Vailabi Road",
     addressLocality: "Hassan",
     addressRegion: "Karnataka",
     addressCountry: "IN",
   },
-  addressText: "Besthara Beedi, 2nd Cross, near Vailabi Road, Hassan, Karnataka",
+  addressText: "Hassan, Karnataka",
   hoursText: "12 hours daily; call for exact hours.",
   heroImage: "/images/hero-workshop.svg",
   heroImageAlt: "Sample illustration of welding work",
@@ -74,6 +73,10 @@ export const siteData = {
   sendDesignLabel: "Send this design on WhatsApp",
   galleryFilters: ["All", "Gates", "Grills", "Railings", "Sheds"],
   sampleLabel: "Sample design",
+  aiIllustrationLabel: "AI-generated illustration",
+  aiIllustrationsHeading: "AI-generated illustrations",
+  aiIllustrationsIntro:
+    "These AI-generated images are illustrations for ideas, not photographs of completed work.",
   gallery: [
     {
       id: "modern-main-gate",
@@ -124,6 +127,18 @@ export const siteData = {
       detail: "A welded-frame roofing shed design idea.",
     },
   ],
+  aiIllustrations: Array.from({ length: 26 }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    return {
+      id: `ai-workshop-${number}`,
+      title: `Metal fabrication illustration ${number}`,
+      category: "AI illustration",
+      image: `/images/ai-illustrations/ai-workshop-${number}.jpeg`,
+      alt: `AI-generated illustration of welding and metal fabrication work, image ${number}.`,
+      detail: "AI-generated illustration, not a photograph of completed work.",
+      badgeLabel: "AI-generated illustration",
+    };
+  }),
   howWeWorkHeading: "A straightforward process",
   howWeWorkIntro: "From your first call through fitting at your location.",
   howWeWorkEyebrow: "HOW WE WORK",
@@ -155,7 +170,7 @@ export const siteData = {
   copyrightSymbol: "©",
   copyrightLabel: "All rights reserved.",
   mapEmbedUrl:
-    "https://maps.google.com/maps?q=Besthara%20Beedi%2C%202nd%20Cross%2C%20near%20Vailabi%20Road%2C%20Hassan%2C%20Karnataka&t=&z=15&ie=UTF8&iwloc=&output=embed",
+    "https://maps.google.com/maps?q=Hassan%2C%20Karnataka&t=&z=12&ie=UTF8&iwloc=&output=embed",
 };
 
 export const servicePages = [
@@ -297,7 +312,6 @@ export function getStructuredData(page) {
     telephone: siteData.phoneDisplay,
     address: {
       "@type": "PostalAddress",
-      streetAddress: siteData.businessAddress.streetAddress,
       addressLocality: siteData.businessAddress.addressLocality,
       addressRegion: siteData.businessAddress.addressRegion,
       addressCountry: siteData.businessAddress.addressCountry,

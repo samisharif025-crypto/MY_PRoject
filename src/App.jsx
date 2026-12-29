@@ -134,7 +134,7 @@ function DesignModal({ design, onClose }) {
         <button className="lightbox-close" type="button" aria-label={siteData.closePreviewLabel} onClick={onClose}>×</button>
         <div className="lightbox-image-wrap">
           <img src={design.image} alt={design.alt} />
-          <span className="sample-badge">{siteData.sampleLabel}</span>
+          <span className="sample-badge">{design.badgeLabel || siteData.sampleLabel}</span>
         </div>
         <div className="lightbox-details">
           <div>
@@ -148,6 +148,22 @@ function DesignModal({ design, onClose }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function DesignCard({ design, onSelect }) {
+  return (
+    <button className="design-card" type="button" onClick={() => onSelect(design)}>
+      <span className="design-image-wrap">
+        <img src={design.image} alt={design.alt} loading="lazy" decoding="async" />
+        <span className="sample-badge">{design.badgeLabel || siteData.sampleLabel}</span>
+        <span className="design-open" aria-hidden="true"><ArrowIcon /></span>
+      </span>
+      <span className="design-card-caption">
+        <span><small>{design.category}</small><strong>{design.title}</strong></span>
+        <ArrowIcon />
+      </span>
+    </button>
   );
 }
 
@@ -176,19 +192,21 @@ function Gallery() {
       </div>
       <div className="design-grid">
         {visibleDesigns.map((design) => (
-          <button className="design-card" type="button" key={design.id} onClick={() => setSelectedDesign(design)}>
-            <span className="design-image-wrap">
-              <img src={design.image} alt={design.alt} loading="lazy" decoding="async" />
-              <span className="sample-badge">{siteData.sampleLabel}</span>
-              <span className="design-open" aria-hidden="true"><ArrowIcon /></span>
-            </span>
-            <span className="design-card-caption">
-              <span><small>{design.category}</small><strong>{design.title}</strong></span>
-              <ArrowIcon />
-            </span>
-          </button>
+          <DesignCard key={design.id} design={design} onSelect={setSelectedDesign} />
         ))}
       </div>
+      <section className="ai-illustrations" aria-label={siteData.aiIllustrationsHeading}>
+        <SectionHeading
+          eyebrow={siteData.aiIllustrationLabel}
+          title={siteData.aiIllustrationsHeading}
+          intro={siteData.aiIllustrationsIntro}
+        />
+        <div className="design-grid ai-illustration-grid">
+          {siteData.aiIllustrations.map((design) => (
+            <DesignCard key={design.id} design={design} onSelect={setSelectedDesign} />
+          ))}
+        </div>
+      </section>
       <DesignModal design={selectedDesign} onClose={() => setSelectedDesign(null)} />
     </section>
   );
