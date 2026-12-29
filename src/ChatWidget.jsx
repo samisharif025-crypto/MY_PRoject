@@ -378,6 +378,27 @@ export default function ChatWidget() {
           )}
         </section>
       )}
+      <button
+        className={`chat-launcher${isOpen ? " chat-launcher--open" : ""}`}
+        type="button"
+        aria-expanded={isOpen}
+        aria-label={isOpen ? "Close customer chatbot" : "Open customer chatbot"}
+        onClick={() => setIsOpen((open) => !open)}
+      >
+        {isOpen ? (
+          <span className="chat-launcher-close" aria-hidden="true">×</span>
+        ) : (
+          <>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="M20 11.5a7.5 7.5 0 0 1-11.1 6.56L4 20l1.94-4.08A7.5 7.5 0 1 1 20 11.5Z" />
+              <circle cx="9" cy="11.5" r="1" fill="currentColor" stroke="none" />
+              <circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none" />
+              <circle cx="15" cy="11.5" r="1" fill="currentColor" stroke="none" />
+            </svg>
+            <span>Chatbot</span>
+          </>
+        )}
+      </button>
       <a
         className="whatsapp-float"
         href="https://wa.me/919148229764?text=Hello%2C%20I%20would%20like%20to%20enquire%20about%20welding%20work."

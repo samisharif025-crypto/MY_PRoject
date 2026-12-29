@@ -263,7 +263,13 @@ h1, h2, h3 { font-family: "Arial Narrow", Arial, sans-serif; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 
-.customer-chat { position: fixed; z-index: 12; right: calc(20px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+.customer-chat { position: fixed; z-index: 12; right: calc(20px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.chat-launcher { min-width: 120px; height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 15px; border: 1px solid rgba(242,119,53,.65); border-radius: 999px; background: var(--panel); color: #f2f1ed; font: inherit; font-size: 14px; font-weight: 700; box-shadow: 0 8px 24px #0008; cursor: pointer; }
+.chat-launcher:hover { background: var(--panel-light); }
+.chat-launcher:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.chat-launcher svg { width: 20px; height: 20px; stroke: var(--orange); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chat-launcher--open { width: 56px; min-width: 56px; padding: 0; }
+.chat-launcher-close { font-size: 25px; font-weight: 400; line-height: 1; }
 .whatsapp-float { position: relative; isolation: isolate; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--orange); color: #171615; box-shadow: 0 8px 24px #0008; text-decoration: none; }
 .whatsapp-float::before { content: ""; position: absolute; z-index: -1; inset: -4px; border: 2px solid rgba(242,119,53,.5); border-radius: inherit; animation: whatsapp-pulse 2.2s ease-out infinite; }
 .whatsapp-float svg { width: 27px; height: 27px; fill: currentColor; }
@@ -307,6 +313,7 @@ h1, h2, h3 { font-family: "Arial Narrow", Arial, sans-serif; }
 
 @media (max-width: 599px) {
   .whatsapp-float { display: none; }
+  .customer-chat { bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -315,7 +322,7 @@ h1, h2, h3 { font-family: "Arial Narrow", Arial, sans-serif; }
 }
 
 @media (min-width: 600px) {
-  .chat-panel { bottom: 62px; height: min(620px, calc(100dvh - 104px)); }
+  .chat-panel { bottom: 136px; height: min(620px, calc(100dvh - 104px)); }
 }
 
 @media (max-width: 360px) {
