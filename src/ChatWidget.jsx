@@ -379,13 +379,22 @@ export default function ChatWidget() {
         </section>
       )}
       <button
-        className="chat-launcher"
+        className={`chat-launcher${isOpen ? " chat-launcher--open" : ""}`}
         type="button"
         aria-expanded={isOpen}
         aria-label={isOpen ? "Close customer chat" : "Open customer chat"}
         onClick={() => setIsOpen((open) => !open)}
       >
-        {isOpen ? "×" : "Chat"}
+        {isOpen ? (
+          <span className="chat-launcher-close" aria-hidden="true">×</span>
+        ) : (
+          <>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="M20 11.5a7.5 7.5 0 0 1-11.1 6.56L4 20l1.94-4.08A7.5 7.5 0 1 1 20 11.5Z" />
+            </svg>
+            <span>Chat</span>
+          </>
+        )}
       </button>
     </div>
   );
