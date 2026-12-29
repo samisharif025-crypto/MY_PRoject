@@ -69,11 +69,6 @@ export const siteData = {
     "Browse real photographs of projects completed by Hassan Engineering Works. This gallery includes actual work photos only.",
   galleryEyebrow: "OUR WORK",
   galleryFilterLabel: "Filter project photos",
-  galleryEmptyTitle: "Our real project photos are on the way",
-  galleryEmptyText:
-    "We have not added verified project photographs yet. Upload photos of completed work to build this gallery. We will not show sample, stock, or AI-generated images here.",
-  galleryNoCategoryTitle: "No photos in this category yet",
-  galleryNoCategoryText: "Choose another category to view the available completed-work photos.",
   galleryContactEyebrow: "HAVE A PROJECT IN MIND?",
   galleryContactHeading: "Like Our Work? Let's Build Something Together!",
   galleryContactIntro: "Call or message Hassan Engineering Works to discuss your gate, welding, grill, railing, shed, or repair work.",

@@ -287,10 +287,7 @@ function Gallery() {
         </div>
       ) : (
         <div className="project-empty" role="status">
-          <p className="project-empty-eyebrow">REAL PHOTOS ONLY</p>
-          <h3>{projects.length ? siteData.galleryNoCategoryTitle : siteData.galleryEmptyTitle}</h3>
-          <p>{projects.length ? siteData.galleryNoCategoryText : siteData.galleryEmptyText}</p>
-          {!projects.length && <p className="project-upload-path">Upload photos to <code>public/images/projects/</code>, then add their details in <code>src/data/projects.js</code>.</p>}
+          <p>Photos coming soon.</p>
         </div>
       )}
       <aside className="project-enquiry" aria-labelledby="project-enquiry-title">
