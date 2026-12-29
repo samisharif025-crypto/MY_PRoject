@@ -1,10 +1,12 @@
-const whatsappDigits = "919148229764";
+const whatsappDigits = "919148229864";
 const siteUrl = "https://hassan-engineering-works.samisharif025.workers.dev";
 
 export const siteData = {
   siteUrl,
   businessName: "Hassan Engineering Works",
-  monogram: "EW",
+  monogram: "Engineering Works",
+  logoImage: "/images/hassan-engineering-works-logo.png",
+  logoImageAlt: "Hassan Engineering Works logo",
   welderName: "SamiUlla Shariff",
   phone: "9972587697",
   phoneDisplay: "+91 9972587697",

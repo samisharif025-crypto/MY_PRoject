@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import ChatWidget from "./ChatWidget.jsx";
 import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
@@ -25,7 +26,7 @@ function Header({ isHome = true }) {
   return (
     <header className="site-header">
       <a className="brand" href={isHome ? "#home" : "/"} aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
-        <span className="brand-mark" aria-hidden="true">{siteData.monogram}</span>
+        <img className="brand-logo" src={siteData.logoImage} alt="" />
         <span className="brand-name">{siteData.businessName}</span>
       </a>
       <nav className="desktop-nav" aria-label={siteData.navigationLabel}>
@@ -217,7 +218,7 @@ function About() {
     <section className="about-section" id="about">
       <div className="about-visual">
         <div className="about-visual-inner">
-          <span className="about-initials">{siteData.monogram}</span>
+          <img className="about-logo" src={siteData.logoImage} alt={siteData.logoImageAlt} loading="lazy" />
           <span className="about-stamp">{siteData.aboutStamp.split("\n").map((line) => <span key={line}>{line}<br /></span>)}</span>
         </div>
         <span className="about-side-label">{siteData.aboutSideLabel}</span>
@@ -267,7 +268,7 @@ function Footer() {
   return (
     <footer className="site-footer">
       <a className="brand" href="/" aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
-        <span className="brand-mark" aria-hidden="true">{siteData.monogram}</span>
+        <img className="brand-logo" src={siteData.logoImage} alt="" />
         <span className="brand-name">{siteData.businessName}</span>
       </a>
       <p>{siteData.footerNote}</p>
@@ -349,6 +350,7 @@ function ServicePage({ page }) {
         </section>
       </main>
       <Footer />
+      <ChatWidget />
       <MobileContactBar />
     </>
   );
@@ -403,6 +405,7 @@ export default function App({ pathname = "/" }) {
         <Contact />
       </main>
       <Footer />
+      <ChatWidget />
       <MobileContactBar />
     </>
   );

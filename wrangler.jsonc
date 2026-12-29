@@ -4,10 +4,31 @@
   "main": "./src/worker.js",
   "compatibility_date": "2026-12-29",
   "workers_dev": true,
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hassan-engineering-quotes",
+      "database_id": "1b57ba3e-9509-4bcf-9780-7d8cc6e2fb14",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "CHAT_RATE_LIMIT",
+      "namespace_id": "762349105",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/google430c01e953578366.html"]
+    "run_worker_first": ["/google430c01e953578366.html", "/api/*"]
   }
 }
