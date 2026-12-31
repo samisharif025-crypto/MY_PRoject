@@ -87,7 +87,6 @@ function Hero() {
       </div>
       <figure className="hero-visual">
         <img className="hero-image" src={siteData.heroImage} alt={siteData.heroImageAlt} loading="eager" fetchpriority="high" />
-        <figcaption className="hero-sample-label">{siteData.heroSampleLabel}</figcaption>
       </figure>
     </section>
   );
