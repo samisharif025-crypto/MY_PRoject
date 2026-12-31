@@ -330,7 +330,14 @@ function Gallery() {
           <ProjectGrid items={visibleConcepts} onOpen={(index) => setSelectedItem({ type: "concept", index })} />
         ) : (
           <div className="project-empty" role="status">
-            <p>No concept illustrations are available in this category.</p>
+            <p>No concept illustrations are available in {activeFilter}.</p>
+            <button
+              className="filter-button"
+              type="button"
+              onClick={() => setActiveFilter(projectCategories[0])}
+            >
+              Show all concept illustrations
+            </button>
           </div>
         )}
       </section>
