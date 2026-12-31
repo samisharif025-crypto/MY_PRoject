@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "node scripts/prerender.mjs",
     "preview": "vite preview",
-    "test": "node --test src/chat/quote.test.js src/emailDelivery.test.js src/quoteForm.test.js src/roofEstimate.test.js"
+    "test": "node --test src/chat/quote.test.js src/data/gallery.test.js src/emailDelivery.test.js src/quoteForm.test.js src/roofEstimate.test.js"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",
