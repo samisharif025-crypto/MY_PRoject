@@ -26,7 +26,7 @@ export const siteData = {
   addressText: "Hassan, Karnataka",
   hoursText: "12 hours daily; call for exact hours.",
   heroImage: "/images/hero-homepage.jpg",
-  heroImageAlt: "AI-generated illustration of a welder assembling a steel frame; a design reference, not a photograph of Hassan Engineering Works work.",
+  heroImageAlt: "AI-generated illustration of a welder assembling a steel frame in a workshop.",
   heroSampleLabel: "Design idea",
   pageTitle: "Hassan Engineering Works | Mobile Service in Hassan",
   metaDescription:
@@ -35,8 +35,7 @@ export const siteData = {
   eyebrow: "MOBILE WELDING & FABRICATION",
   headlineLines: [
     { before: "Mobile welding and ", accent: "", after: "" },
-    { before: "fabrication in ", accent: "", after: "" },
-    { before: "", accent: "Hassan", after: "" },
+    { before: "fabrication in ", accent: "Hassan", after: "" },
   ],
   heroDescription:
     `Hassan Engineering Works offers mobile welding and fabrication in Hassan, Karnataka. With ${experienceYears} years of experience, we work on steel gates, window grills, staircase and balcony railings, roofing sheds, and repairs.`,
