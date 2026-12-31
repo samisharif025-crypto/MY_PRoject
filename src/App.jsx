@@ -1,10 +1,9 @@
 import { getLanguage, languages, setLanguage } from "./i18n/index.js";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ChatWidget from "./ChatWidget.jsx";
 import OwnerSettings from "./OwnerSettings.jsx";
 import QuoteForm from "./QuoteForm.jsx";
-import { projectCategories, projects } from "./data/projects.js";
-import { conceptIllustrations } from "./data/conceptIllustrations.js";
+import { galleryCategories } from "./data/gallery.js";
 import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
@@ -200,7 +199,7 @@ function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
           >
             <span aria-hidden="true">‹</span><span>Previous</span>
           </button>
-          <img className="project-lightbox-image" src={project.image} alt={projectAlt} decoding="async" />
+          <img className="project-lightbox-image" src={project.fullImage || project.image} alt={projectAlt} decoding="async" />
           <button
             className="project-lightbox-nav"
             type="button"
@@ -241,7 +240,7 @@ function ProjectCard({ project, onOpen }) {
   return (
     <article className="project-card">
       <button className="project-card-image-button" type="button" onClick={onOpen} aria-label={viewLabel}>
-        <img className="project-card-image" src={project.image} alt={imageAlt} loading="lazy" decoding="async" />
+        <img className="project-card-image" src={project.thumbnail || project.image} alt={imageAlt} loading="lazy" decoding="async" />
         {project.isConceptIllustration && <span className="project-card-kind">AI concept - not completed work</span>}
         <span className="project-card-open">{openLabel}</span>
       </button>
@@ -270,95 +269,137 @@ function ProjectGrid({ items, onOpen }) {
   );
 }
 
+function GalleryCategoryCard({ category, onOpen }) {
+  const designCount = category.designs.length;
+
+  return (
+    <article className="project-card gallery-category-card">
+      <button
+        className="project-card-image-button"
+        type="button"
+        onClick={onOpen}
+        aria-label={`View ${category.name}, ${designCount} ${designCount === 1 ? "design" : "designs"}`}
+      >
+        {category.coverImage ? (
+          <img
+            className="project-card-image"
+            src={category.coverImage}
+            alt={`${category.name} AI concept cover; not completed work.`}
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          <span className="gallery-category-placeholder">Designs coming soon</span>
+        )}
+        {category.coverImage && <span className="project-card-kind">AI concept - not completed work</span>}
+        <span className="project-card-open">Browse category</span>
+      </button>
+      <div className="project-card-copy gallery-category-copy">
+        <span className="project-category">Category</span>
+        <h3>{category.name}</h3>
+        <p className="gallery-category-count">
+          {designCount} {designCount === 1 ? "design" : "designs"}
+        </p>
+        <button className="button button--orange gallery-category-action" type="button" onClick={onOpen}>
+          View all designs
+        </button>
+      </div>
+    </article>
+  );
+}
+
 function Gallery() {
-  const [activeFilter, setActiveFilter] = useState(projectCategories[0]);
-  const [selectedItem, setSelectedItem] = useState(null);
-  const visibleProjects = useMemo(
-    () => activeFilter === projectCategories[0]
-      ? projects
-      : projects.filter((project) => project.category === activeFilter),
-    [activeFilter],
-  );
-  const visibleConcepts = useMemo(
-    () => activeFilter === projectCategories[0]
-      ? conceptIllustrations
-      : conceptIllustrations.filter((illustration) => illustration.category === activeFilter),
-    [activeFilter],
-  );
-  const selectedItems = selectedItem?.type === "concept" ? visibleConcepts : visibleProjects;
-  const closeLightbox = useCallback(() => setSelectedItem(null), []);
+  const [activeCategoryId, setActiveCategoryId] = useState(null);
+  const [visibleCount, setVisibleCount] = useState(9);
+  const [selectedIndex, setSelectedIndex] = useState(null);
+  const activeCategory = galleryCategories.find((category) => category.id === activeCategoryId);
+  const visibleDesigns = activeCategory?.designs.slice(0, visibleCount) || [];
+  const selectCategory = useCallback((categoryId) => {
+    setActiveCategoryId(categoryId);
+    setVisibleCount(9);
+    setSelectedIndex(null);
+  }, []);
+  const closeLightbox = useCallback(() => setSelectedIndex(null), []);
   const navigateLightbox = useCallback((offset) => {
-    setSelectedItem((current) => {
-      if (!current) return null;
-      const items = current.type === "concept" ? visibleConcepts : visibleProjects;
-      if (!items.length) return null;
-      return { ...current, index: (current.index + offset + items.length) % items.length };
+    setSelectedIndex((current) => {
+      if (current === null || !activeCategory?.designs.length) return null;
+      const count = activeCategory.designs.length;
+      return (current + offset + count) % count;
     });
-  }, [visibleConcepts, visibleProjects]);
+  }, [activeCategory]);
 
   return (
     <section className="section gallery-section" id="gallery">
       <SectionHeading eyebrow={siteData.galleryEyebrow} title={siteData.galleryHeading} intro={siteData.galleryIntro} />
       <div className="filter-list" role="group" aria-label={siteData.galleryFilterLabel}>
-        {projectCategories.map((filter) => (
+        <button
+          className={`filter-button${activeCategoryId === null ? " is-active" : ""}`}
+          type="button"
+          aria-pressed={activeCategoryId === null}
+          onClick={() => selectCategory(null)}
+        >
+          All gallery items
+        </button>
+        {galleryCategories.map((category) => (
           <button
-            className={`filter-button${activeFilter === filter ? " is-active" : ""}`}
+            className={`filter-button${activeCategoryId === category.id ? " is-active" : ""}`}
             type="button"
-            key={filter}
-            aria-pressed={activeFilter === filter}
-            onClick={() => setActiveFilter(filter)}
+            key={category.id}
+            aria-pressed={activeCategoryId === category.id}
+            onClick={() => selectCategory(category.id)}
           >
-            {filter}
+            {category.name}
           </button>
         ))}
       </div>
-      {visibleProjects.length ? (
-        <ProjectGrid items={visibleProjects} onOpen={(index) => setSelectedItem({ type: "project", index })} />
-      ) : (
-        <div className="project-empty" role="status">
-          <p>No verified completed-job photos are published yet.</p>
-        </div>
-      )}
-      <section className="concept-gallery" aria-labelledby="concept-gallery-title">
-        <SectionHeading
-          eyebrow="DESIGN INSPIRATION"
-          title="AI design concepts"
-          intro="For visual reference only. These AI illustrations are not photos of completed Hassan Engineering Works projects."
-          titleId="concept-gallery-title"
-        />
-        {visibleConcepts.length ? (
-          <ProjectGrid items={visibleConcepts} onOpen={(index) => setSelectedItem({ type: "concept", index })} />
-        ) : (
-          <div className="project-empty" role="status">
-            <p>No concept illustrations are available in {activeFilter}.</p>
-            <button
-              className="filter-button"
-              type="button"
-              onClick={() => setActiveFilter(projectCategories[0])}
-            >
-              Show all concept illustrations
+      {activeCategory ? (
+        <>
+          <div className="gallery-category-heading">
+            <div>
+              <p className="eyebrow"><span />SELECTED CATEGORY</p>
+              <h3>{activeCategory.name}</h3>
+              <p>{activeCategory.designs.length} {activeCategory.designs.length === 1 ? "design" : "designs"}</p>
+            </div>
+            <button className="filter-button" type="button" onClick={() => selectCategory(null)}>
+              All gallery items
             </button>
           </div>
-        )}
-      </section>
-      <aside className="project-enquiry" aria-labelledby="project-enquiry-title">
-        <div>
-          <p className="eyebrow"><span />{siteData.galleryContactEyebrow}</p>
-          <h3 id="project-enquiry-title">{siteData.galleryContactHeading}</h3>
-          <p>{siteData.galleryContactIntro}</p>
+          {activeCategory.designs.length ? (
+            <>
+              <ProjectGrid items={visibleDesigns} onOpen={setSelectedIndex} />
+              {visibleCount < activeCategory.designs.length && (
+                <div className="gallery-load-more-wrap">
+                  <button
+                    className="button button--outline gallery-load-more"
+                    type="button"
+                    onClick={() => setVisibleCount((count) => Math.min(count + 9, activeCategory.designs.length))}
+                  >
+                    Load more
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="project-empty" role="status">
+              <p>Designs coming soon</p>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="project-grid gallery-category-grid">
+          {galleryCategories.map((category) => (
+            <GalleryCategoryCard
+              key={category.id}
+              category={category}
+              onOpen={() => selectCategory(category.id)}
+            />
+          ))}
         </div>
-        <div className="project-enquiry-actions">
-          <a className="button button--orange" href={siteData.phoneLink}><PhoneIcon />{siteData.callNowLabel}</a>
-          <a className="button button--outline" href={makeWhatsAppUrl(siteData.whatsappMessage)} target="_blank" rel="noopener noreferrer">
-            {siteData.whatsappLabel}<ArrowIcon />
-          </a>
-          <a className="button button--outline" href="#contact">{siteData.galleryContactButtonLabel}<ArrowIcon /></a>
-        </div>
-      </aside>
-      {selectedItem && (
+      )}
+      {selectedIndex !== null && activeCategory && (
         <ProjectLightbox
-          items={selectedItems}
-          currentIndex={selectedItem.index}
+          items={activeCategory.designs}
+          currentIndex={selectedIndex}
           onNavigate={navigateLightbox}
           onClose={closeLightbox}
         />
