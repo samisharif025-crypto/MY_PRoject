@@ -1,3 +1,4 @@
+import { getLanguage, languages, setLanguage } from "./i18n/index.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ChatWidget from "./ChatWidget.jsx";
 import OwnerSettings from "./OwnerSettings.jsx";
@@ -37,6 +38,9 @@ function Header({ isHome = true }) {
           <a key={item.href} href={isHome ? item.href : `/${item.href}`}>{item.label}</a>
         ))}
       </nav>
+      <select className="language-select" aria-label="Language / ಭಾಷೆ / भाषा" defaultValue={getLanguage()} onChange={(event) => setLanguage(event.target.value)}>
+        {languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </select>
       <a className="button button--small button--orange header-call" href={siteData.phoneLink}>
         <PhoneIcon />{siteData.callNowLabel}
       </a>

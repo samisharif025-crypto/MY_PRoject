@@ -615,3 +615,5 @@ h1, h2, h3 { font-family: "Arial Narrow", Arial, sans-serif; }
     max-height: calc(var(--chat-visual-height, 100dvh) - 70px);
   }
 }
+
+.language-select { min-height: 44px; padding: 0 8px; font: inherit; color: #fff; background: #111719; border: 1px solid #8a959c; border-radius: 4px; }
