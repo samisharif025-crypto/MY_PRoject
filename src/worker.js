@@ -1,7 +1,7 @@
 import googleVerificationFile from "../public/google430c01e953578366.html";
 import { extractModelReply } from "./chat/modelResponse.js";
 import { validateQuote } from "./chat/quote.js";
-import { isEmailDeliveryConfigured, sendEnquiryEmail } from "./emailDelivery.js";
+import { isEmailDeliveryConfigured } from "./emailDelivery.js";
 import { validateQuoteForm } from "./quoteForm.js";
 import { calculateRoofEstimate, normalizeRoofSettings } from "./roofEstimate.js";
 
@@ -165,7 +165,7 @@ async function handleQuote(request, env) {
   const reference = createQuoteReference();
   const submittedAtLabel = `${formatQuoteTimestamp(submitted)} IST`;
   const subject = `New quote: ${quote.workType} - ${quote.name} - ${quote.area}`;
-  const delivery = await sendEnquiryEmail(env, {
+  const email = {
     subject,
     message: formatQuoteEmail(
       reference,
@@ -176,10 +176,7 @@ async function handleQuote(request, env) {
         work: quote.workType,
       },
     ),
-  });
-  if (!delivery.sent) {
-    return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
-  }
+  };
 
   let stored = false;
   if (env.DB) {
@@ -203,13 +200,13 @@ async function handleQuote(request, env) {
       stored = true;
     } catch (error) {
       console.error(
-        "Quotation email was accepted, but its D1 copy could not be stored:",
+        "Quotation was prepared for email, but its D1 copy could not be stored:",
         error instanceof Error ? error.name : "Unknown storage error",
       );
     }
   }
 
-  return jsonResponse({ ok: true, emailAccepted: true, reference, submittedAt: submitted.toISOString(), stored });
+  return jsonResponse({ ok: true, email, reference, submittedAt: submitted.toISOString(), stored });
 }
 
 function formatQuoteTimestamp(date) {
@@ -271,15 +268,12 @@ async function handleQuoteForm(request, env) {
   const submittedAt = submitted.toISOString();
   const submittedAtLabel = `${formatQuoteTimestamp(submitted)} IST`;
   const subject = `New quote: ${quote.work} - ${quote.name} - ${quote.place}`;
-  const delivery = await sendEnquiryEmail(env, {
+  const email = {
     subject,
     message: formatQuoteEmail(reference, submittedAtLabel, quote),
-  });
-  if (!delivery.sent) {
-    return jsonResponse({ error: "Your enquiry could not be sent. Please try again or call 9972587697." }, 502);
-  }
+  };
 
-  return jsonResponse({ ok: true, emailAccepted: true, reference, submittedAt });
+  return jsonResponse({ ok: true, email, reference, submittedAt });
 }
 
 function strictSameOrigin(request) {
@@ -515,20 +509,6 @@ function formatRoofEstimateEmail(reference, name, mobile, input, estimate, neede
   return lines.join("\n");
 }
 
-async function notifyRoofEnquiry(env, reference, name, mobile, input, estimate, neededWhen) {
-  if (!isEmailDeliveryConfigured(env)) {
-    return { sent: false, error: "Email notification is not configured." };
-  }
-  const subject = `Roof estimate enquiry ${reference} - ${name} - ${input.location}`;
-  const delivery = await sendEnquiryEmail(env, {
-    subject,
-    message: formatRoofEstimateEmail(reference, name, mobile, input, estimate, neededWhen),
-  });
-  return delivery.sent
-    ? { sent: true }
-    : { sent: false, error: delivery.error || "Email notification was not accepted." };
-}
-
 async function handleRoofSubmission(request, env) {
   if (request.method !== "POST") return jsonResponse({ error: "Use POST to submit a roof enquiry." }, 405);
   if (!isSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
@@ -589,32 +569,65 @@ async function handleRoofSubmission(request, env) {
     if (existing?.notification_status === "sent") {
       return jsonResponse({ ok: true, saved: true, notificationSent: true, reference });
     }
-    const notification = await notifyRoofEnquiry(
-      env,
-      reference,
-      name,
-      data.mobile,
-      data.roofInput,
-      savedEstimate,
-      neededWhen,
-    );
-    await env.DB.prepare(
-      "UPDATE roof_estimate_enquiries SET notification_status = ? WHERE id = ?",
-    ).bind(notification.sent ? "sent" : "failed", data.requestId).run();
-
-    if (!notification.sent) {
-      return jsonResponse({
-        saved: true,
-        notificationSent: false,
+    const email = {
+      subject: `Roof estimate enquiry ${reference} - ${name} - ${data.roofInput.location}`,
+      message: formatRoofEstimateEmail(
         reference,
-        error: "Your enquiry was recorded, but the owner email notification failed. Please call 9972587697 to make sure it is seen.",
-      }, 502);
-    }
-    return jsonResponse({ ok: true, saved: true, notificationSent: true, reference });
+        name,
+        data.mobile,
+        data.roofInput,
+        savedEstimate,
+        neededWhen,
+      ),
+    };
+    return jsonResponse({ ok: true, saved: true, notificationSent: false, reference, email });
   } catch (error) {
-    console.error("Roof enquiry could not be saved or notified:", error instanceof Error ? error.name : "Unknown error");
+    console.error("Roof enquiry could not be saved:", error instanceof Error ? error.name : "Unknown error");
     return jsonResponse({ error: "Your enquiry could not be confirmed. Please call 9972587697." }, 500);
   }
+}
+
+async function handleRoofNotificationStatus(request, env) {
+  if (request.method !== "POST") return jsonResponse({ error: "Use POST to update the enquiry notification." }, 405);
+  if (!isSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (!env.DB) return jsonResponse({ error: "Enquiry storage is not configured." }, 503);
+
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  const { requestId, sent } = parsed.data || {};
+  if (
+    typeof requestId !== "string"
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
+    || typeof sent !== "boolean"
+  ) {
+    return jsonResponse({ error: "The enquiry reference or notification status is invalid." }, 400);
+  }
+
+  try {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM roof_estimate_enquiries WHERE id = ?",
+    ).bind(requestId).first();
+    if (!existing) return jsonResponse({ error: "The saved enquiry could not be found." }, 404);
+    await env.DB.prepare(
+      "UPDATE roof_estimate_enquiries SET notification_status = ? WHERE id = ?",
+    ).bind(sent ? "sent" : "failed", requestId).run();
+    return jsonResponse({ ok: true });
+  } catch (error) {
+    console.error("Roof enquiry notification status could not be stored:", error instanceof Error ? error.name : "Unknown storage error");
+    return jsonResponse({ error: "The enquiry notification status could not be saved." }, 500);
+  }
+}
+
+function handleEmailConfig(request, env) {
+  if (request.method !== "GET") return jsonResponse({ error: "Use GET to load email settings." }, 405);
+  if (!isEmailDeliveryConfigured(env)) {
+    return jsonResponse({ error: "Email delivery is not configured yet. Please call 9972587697." }, 503);
+  }
+  // Web3Forms access keys are public by design and are required for client-side delivery.
+  return jsonResponse({ accessKey: env.WEB3FORMS_ACCESS_KEY.trim() });
 }
 
 export default {
@@ -628,6 +641,7 @@ export default {
     }
 
     if (url.pathname === "/api/chat") return handleChat(request, env);
+    if (url.pathname === "/api/email-config") return handleEmailConfig(request, env);
     if (url.pathname === "/api/quote") return handleQuote(request, env);
     if (url.pathname === "/api/quote-form") return handleQuoteForm(request, env);
     if (url.pathname === "/api/owner/login") return handleOwnerLogin(request, env);
@@ -640,6 +654,7 @@ export default {
     if (url.pathname === "/api/estimate/options") return handleRoofOptions(request, env);
     if (url.pathname === "/api/estimate/calculate") return handleRoofCalculation(request, env);
     if (url.pathname === "/api/estimate/submit") return handleRoofSubmission(request, env);
+    if (url.pathname === "/api/estimate/notification") return handleRoofNotificationStatus(request, env);
 
     return env.ASSETS.fetch(request);
   },

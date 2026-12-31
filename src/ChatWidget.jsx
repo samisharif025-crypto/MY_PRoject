@@ -6,6 +6,7 @@ import {
   validateQuoteField,
 } from "./chat/quote.js";
 import { siteData } from "./data/siteData.js";
+import { sendEnquiryEmail } from "./emailDelivery.js";
 import { normalizeDigits, parseLengthInFeet, parseSlopeDegrees } from "./roofEstimate.js";
 
 const initialMessages = [
@@ -575,8 +576,33 @@ export default function ChatWidget() {
         if (typeof data.reference !== "string" || !data.reference) {
           throw new Error("The enquiry was saved, but its reference could not be displayed. Please call 9972587697.");
         }
+        let notificationSent = data.notificationSent === true;
+        if (!notificationSent) {
+          if (typeof data.email?.subject !== "string" || typeof data.email?.message !== "string") {
+            throw new Error("The enquiry was saved, but its email details were unavailable. Please call 9972587697.");
+          }
+          const delivery = await sendEnquiryEmail(data.email);
+          notificationSent = delivery.sent;
+          try {
+            const statusResponse = await fetch("/api/estimate/notification", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ requestId: roofEstimate.requestId, sent: notificationSent }),
+            });
+            if (!statusResponse.ok) {
+              console.error("Roof enquiry notification status could not be recorded.", {
+                status: statusResponse.status,
+              });
+            }
+          } catch (statusError) {
+            console.error(
+              "Roof enquiry notification status request failed:",
+              statusError instanceof Error ? statusError.name : "Unknown status error",
+            );
+          }
+        }
         setRoofEstimate({ ...roofEstimate, stage: "done" });
-        appendAssistant(roofSavedMessage(roofEstimate.language, data.reference, data.notificationSent === true));
+        appendAssistant(roofSavedMessage(roofEstimate.language, data.reference, notificationSent));
         return;
       }
       if (!response.ok || data.ok !== true) throw new Error(data.error || "Your enquiry could not be submitted.");
@@ -665,9 +691,16 @@ export default function ChatWidget() {
         body: JSON.stringify({ confirmed: true, quote: validation.quote }),
       });
       const data = await response.json();
-      if (!response.ok || data.ok !== true || data.emailAccepted !== true) {
+      if (
+        !response.ok
+        || data.ok !== true
+        || typeof data.email?.subject !== "string"
+        || typeof data.email?.message !== "string"
+      ) {
         throw new Error(data.error || "The quotation could not be submitted.");
       }
+      const delivery = await sendEnquiryEmail(data.email);
+      if (!delivery.sent) throw new Error(delivery.error);
 
       setQuoteSaved(true);
       appendAssistant(

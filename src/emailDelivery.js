@@ -1,50 +1,44 @@
-const emailJsEndpoint = "https://api.emailjs.com/api/v1.0/email/send";
-const enquiryRecipient = "samisharif025@gmail.com";
-const emailJsSettings = [
-  "EMAILJS_SERVICE_ID",
-  "EMAILJS_TEMPLATE_ID",
-  "EMAILJS_PUBLIC_KEY",
-  "EMAILJS_PRIVATE_KEY",
-];
+const web3FormsEndpoint = "https://api.web3forms.com/submit";
+const configEndpoint = "/api/email-config";
 
 export function isEmailDeliveryConfigured(env) {
-  return emailJsSettings.every((name) => typeof env[name] === "string" && env[name].trim());
+  return typeof env.WEB3FORMS_ACCESS_KEY === "string" && env.WEB3FORMS_ACCESS_KEY.trim().length > 0;
 }
 
-export async function sendEnquiryEmail(env, { subject, message }, fetcher = globalThis.fetch) {
-  if (!isEmailDeliveryConfigured(env)) {
-    return { sent: false, error: "Email delivery is not configured on this Worker." };
-  }
-
+export async function sendEnquiryEmail({ subject, message }, fetcher = globalThis.fetch) {
   try {
-    const response = await fetcher(emailJsEndpoint, {
+    const configResponse = await fetcher(configEndpoint, {
+      headers: { accept: "application/json" },
+    });
+    const config = await configResponse.json();
+    if (!configResponse.ok || typeof config.accessKey !== "string" || !config.accessKey.trim()) {
+      return { sent: false, error: "Email delivery is not configured yet. Please call 9972587697." };
+    }
+
+    const response = await fetcher(web3FormsEndpoint, {
       method: "POST",
       headers: {
-        accept: "text/plain",
+        accept: "application/json",
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        service_id: env.EMAILJS_SERVICE_ID,
-        template_id: env.EMAILJS_TEMPLATE_ID,
-        user_id: env.EMAILJS_PUBLIC_KEY,
-        accessToken: env.EMAILJS_PRIVATE_KEY,
-        template_params: {
-          to_email: enquiryRecipient,
-          subject,
-          message,
-        },
+        access_key: config.accessKey,
+        from_name: "Hassan Engineering Works website",
+        name: "Website enquiry",
+        subject,
+        message,
       }),
     });
-    const responseBody = await response.text();
-    if (response.status === 200 && responseBody.trim() === "OK") return { sent: true };
+    const responseBody = await response.json();
+    if (response.status === 200 && responseBody.success === true) return { sent: true };
 
-    console.error("EmailJS did not accept an enquiry.", { status: response.status });
-    return { sent: false, error: "The email service did not accept this enquiry." };
+    console.error("Web3Forms did not accept an enquiry.", { status: response.status });
+    return { sent: false, error: "Your enquiry could not be sent. Please try again or call 9972587697." };
   } catch (error) {
     console.error(
-      "EmailJS delivery request failed:",
+      "Web3Forms delivery request failed:",
       error instanceof Error ? error.name : "Unknown email delivery error",
     );
-    return { sent: false, error: "The email service could not be reached." };
+    return { sent: false, error: "Your enquiry could not be sent. Please try again or call 9972587697." };
   }
 }

@@ -2,61 +2,58 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isEmailDeliveryConfigured, sendEnquiryEmail } from "./emailDelivery.js";
 
-const config = {
-  EMAILJS_SERVICE_ID: "service-test",
-  EMAILJS_TEMPLATE_ID: "template-test",
-  EMAILJS_PUBLIC_KEY: "public-test",
-  EMAILJS_PRIVATE_KEY: "private-test",
-};
-
-test("requires every EmailJS setting before attempting delivery", async () => {
-  let fetchCalled = false;
+test("uses the Web3Forms access key configured on the Worker", async () => {
+  const calls = [];
   const result = await sendEnquiryEmail(
-    { ...config, EMAILJS_PRIVATE_KEY: "" },
-    { subject: "Test", message: "Test" },
-    async () => {
-      fetchCalled = true;
-      return new Response("OK");
-    },
-  );
-
-  assert.equal(isEmailDeliveryConfigured({ ...config, EMAILJS_PRIVATE_KEY: "" }), false);
-  assert.equal(fetchCalled, false);
-  assert.deepEqual(result, {
-    sent: false,
-    error: "Email delivery is not configured on this Worker.",
-  });
-});
-
-test("only treats EmailJS HTTP 200 with an OK body as accepted", async () => {
-  let request;
-  const result = await sendEnquiryEmail(
-    config,
     { subject: "New quote", message: "Name: Test customer" },
     async (url, options) => {
-      request = { url, options, body: JSON.parse(options.body) };
-      return new Response("OK", { status: 200 });
+      calls.push({ url, options });
+      if (url === "/api/email-config") {
+        return Response.json({ accessKey: "public-test-key" });
+      }
+      return Response.json({ success: true }, { status: 200 });
     },
   );
 
-  assert.equal(result.sent, true);
-  assert.equal(request.url, "https://api.emailjs.com/api/v1.0/email/send");
-  assert.equal(request.body.accessToken, config.EMAILJS_PRIVATE_KEY);
-  assert.equal(request.body.template_params.to_email, "samisharif025@gmail.com");
-  assert.equal(request.body.template_params.message, "Name: Test customer");
+  assert.equal(isEmailDeliveryConfigured({ WEB3FORMS_ACCESS_KEY: " public-test-key " }), true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, "/api/email-config");
+  assert.equal(calls[1].url, "https://api.web3forms.com/submit");
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    access_key: "public-test-key",
+    from_name: "Hassan Engineering Works website",
+    name: "Website enquiry",
+    subject: "New quote",
+    message: "Name: Test customer",
+  });
+  assert.deepEqual(result, { sent: true });
 });
 
-test("rejects provider errors and non-OK success bodies", async () => {
-  const rejected = await sendEnquiryEmail(
-    config,
-    { subject: "New quote", message: "Name: Test customer" },
-    async () => new Response("The recipients address is corrupted", { status: 422 }),
+test("does not submit when the public access key is unavailable", async () => {
+  const urls = [];
+  const result = await sendEnquiryEmail(
+    { subject: "New quote", message: "Test" },
+    async (url) => {
+      urls.push(url);
+      return Response.json({ error: "Email delivery is not configured." }, { status: 503 });
+    },
   );
-  const malformedSuccess = await sendEnquiryEmail(
-    config,
-    { subject: "New quote", message: "Name: Test customer" },
-    async () => new Response("accepted", { status: 200 }),
+
+  assert.equal(isEmailDeliveryConfigured({ WEB3FORMS_ACCESS_KEY: " " }), false);
+  assert.deepEqual(urls, ["/api/email-config"]);
+  assert.equal(result.sent, false);
+});
+
+test("rejects provider errors and success-shaped responses without success true", async () => {
+  const sendWithResponse = async (providerResponse) => sendEnquiryEmail(
+    { subject: "New quote", message: "Test" },
+    async (url) => (url === "/api/email-config"
+      ? Response.json({ accessKey: "public-test-key" })
+      : providerResponse),
   );
+
+  const rejected = await sendWithResponse(Response.json({ success: false }, { status: 422 }));
+  const malformedSuccess = await sendWithResponse(Response.json({ message: "Accepted" }, { status: 200 }));
 
   assert.equal(rejected.sent, false);
   assert.equal(malformedSuccess.sent, false);
