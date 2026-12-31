@@ -346,6 +346,15 @@ function About() {
     <section className="about-section" id="about">
       <div className="about-visual">
         <div className="about-visual-inner">
+          <img
+            className="about-logo"
+            src={siteData.logoImage}
+            alt={siteData.logoImageAlt}
+            width="1024"
+            height="683"
+            loading="lazy"
+            decoding="async"
+          />
           <span className="about-stamp">{siteData.aboutStamp.split("\n").map((line) => <span key={line}>{line}<br /></span>)}</span>
         </div>
         <span className="about-side-label">{siteData.aboutSideLabel}</span>
