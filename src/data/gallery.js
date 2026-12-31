@@ -93,3 +93,17 @@ export const galleryCategories = categoryDefinitions.map(({ coverDesignId, ...ca
     designs: categoryDesigns,
   };
 });
+
+export function getDesignByAssetId(assetId) {
+  return designs.find((design) => design.assetId === assetId) || null;
+}
+
+export const featuredDesignIdeas = [
+  { assetId: "concept-35", serviceIndex: 0 },
+  { assetId: "concept-31", serviceIndex: 1 },
+  { assetId: "concept-30", serviceIndex: 2 },
+  { assetId: "concept-28", serviceIndex: 4 },
+].map(({ assetId, serviceIndex }) => ({
+  design: getDesignByAssetId(assetId),
+  serviceIndex,
+})).filter(({ design }) => design !== null);

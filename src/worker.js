@@ -1,7 +1,7 @@
 import googleVerificationFile from "../public/google430c01e953578366.html";
 import { extractModelReply } from "./chat/modelResponse.js";
 import { validateQuote } from "./chat/quote.js";
-import { isEmailDeliveryConfigured } from "./emailDelivery.js";
+import { isEmailDeliveryConfigured, sendEmailThroughWeb3Forms } from "./emailDelivery.js";
 import { validateQuoteForm } from "./quoteForm.js";
 import { calculateRoofEstimate, normalizeRoofSettings } from "./roofEstimate.js";
 
@@ -278,6 +278,44 @@ async function handleQuoteForm(request, env) {
 
 function strictSameOrigin(request) {
   return request.headers.get("Origin") === new URL(request.url).origin;
+}
+
+async function handleEmailSend(request, env) {
+  if (request.method !== "POST") return jsonResponse({ error: "Use POST to send an enquiry." }, 405);
+  if (!strictSameOrigin(request)) return jsonResponse({ error: "Request origin is not allowed." }, 403);
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return jsonResponse({ error: "Content-Type must be application/json." }, 415);
+  }
+  if (!isEmailDeliveryConfigured(env)) {
+    return jsonResponse({ error: "Email delivery is not configured yet. Please call 9972587697." }, 503);
+  }
+  if (!env.CHAT_RATE_LIMIT) return jsonResponse({ error: "Enquiry rate limiting is not configured." }, 503);
+
+  const parsed = await readJson(request);
+  if (parsed.error) return parsed.error;
+  const { subject, message } = parsed.data || {};
+  if (
+    typeof subject !== "string"
+    || !subject.trim()
+    || subject.length > 200
+    || /[\r\n]/.test(subject)
+    || typeof message !== "string"
+    || !message.trim()
+    || message.length > 10000
+  ) {
+    return jsonResponse({ error: "The enquiry details are invalid." }, 400);
+  }
+  if (!(await allowRequest(request, env))) {
+    return jsonResponse({ error: "Please wait a moment before submitting another enquiry." }, 429);
+  }
+
+  const delivery = await sendEmailThroughWeb3Forms(
+    env,
+    { subject: subject.trim(), message: message.trim() },
+    new URL(request.url).origin,
+  );
+  if (!delivery.sent) return jsonResponse({ error: delivery.error }, 502);
+  return jsonResponse({ sent: true });
 }
 
 function base64UrlEncode(bytes) {
@@ -621,15 +659,6 @@ async function handleRoofNotificationStatus(request, env) {
   }
 }
 
-function handleEmailConfig(request, env) {
-  if (request.method !== "GET") return jsonResponse({ error: "Use GET to load email settings." }, 405);
-  if (!isEmailDeliveryConfigured(env)) {
-    return jsonResponse({ error: "Email delivery is not configured yet. Please call 9972587697." }, 503);
-  }
-  // Web3Forms access keys are public by design and are required for client-side delivery.
-  return jsonResponse({ accessKey: env.WEB3FORMS_ACCESS_KEY.trim() });
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -641,7 +670,7 @@ export default {
     }
 
     if (url.pathname === "/api/chat") return handleChat(request, env);
-    if (url.pathname === "/api/email-config") return handleEmailConfig(request, env);
+    if (url.pathname === "/api/email-send") return handleEmailSend(request, env);
     if (url.pathname === "/api/quote") return handleQuote(request, env);
     if (url.pathname === "/api/quote-form") return handleQuoteForm(request, env);
     if (url.pathname === "/api/owner/login") return handleOwnerLogin(request, env);
