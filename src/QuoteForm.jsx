@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { siteData } from "./data/siteData.js";
+import { sendEnquiryEmail } from "./emailDelivery.js";
 import { quoteWorkTypes, validateQuoteForm } from "./quoteForm.js";
 
 const initialForm = {
@@ -89,12 +90,16 @@ export default function QuoteForm() {
       if (
         !response.ok
         || data?.ok !== true
-        || data.emailAccepted !== true
+        || typeof data.email?.subject !== "string"
+        || typeof data.email?.message !== "string"
         || typeof data.reference !== "string"
         || typeof data.submittedAt !== "string"
       ) {
         throw new Error(data?.error || "Your enquiry could not be sent. Please try again or call 9972587697.");
       }
+
+      const delivery = await sendEnquiryEmail(data.email);
+      if (!delivery.sent) throw new Error(delivery.error);
 
       const submittedAt = formatSubmittedAt(data.submittedAt);
       setSubmission({

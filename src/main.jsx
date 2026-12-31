@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import App from "./App.jsx";
 import "./styles.css";
+import "./design.css";
 import { applyLanguage, getLanguage } from "./i18n/index.js";
 
 const language = getLanguage();

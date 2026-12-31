@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import ChatWidget from "./ChatWidget.jsx";
 import OwnerSettings from "./OwnerSettings.jsx";
 import QuoteForm from "./QuoteForm.jsx";
-import { galleryCategories } from "./data/gallery.js";
+import { featuredDesignIdeas, galleryCategories, getDesignByAssetId } from "./data/gallery.js";
 import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
@@ -27,23 +27,38 @@ function makeWhatsAppUrl(message) {
 }
 
 function Header({ isHome = true }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
+
   return (
     <header className="site-header">
       <a className="brand" href={isHome ? "#home" : "/"} aria-label={`${siteData.businessName} ${siteData.homeLabel}`}>
         <img className="brand-logo" src={siteData.logoImage} alt="" />
         <span className="brand-name">{siteData.businessName}</span>
       </a>
-      <nav className="desktop-nav" aria-label={siteData.navigationLabel}>
+      <nav id="primary-navigation" className={`primary-nav${menuOpen ? " is-open" : ""}`} aria-label={siteData.navigationLabel}>
         {siteData.navigation.map((item) => (
-          <a key={item.href} href={isHome ? item.href : `/${item.href}`}>{item.label}</a>
+          <a key={item.href} href={isHome ? item.href : `/${item.href}`} onClick={closeMenu}>{item.label}</a>
         ))}
       </nav>
-      <select className="language-select" aria-label="Language / ಭಾಷೆ / भाषा" defaultValue={getLanguage()} onChange={(event) => setLanguage(event.target.value)}>
-        {languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-      </select>
-      <a className="button button--small button--orange header-call" href={siteData.phoneLink}>
-        <PhoneIcon />{siteData.callNowLabel}
-      </a>
+      <div className="header-actions">
+        <select className="language-select" aria-label="Language / ಭಾಷೆ / भाषा" defaultValue={getLanguage()} onChange={(event) => setLanguage(event.target.value)}>
+          {languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+        <a className="button button--small button--orange header-call" href={siteData.phoneLink} aria-label={`${siteData.callNowLabel} ${siteData.phoneDisplay}`}>
+          <PhoneIcon /><span>{siteData.callNowLabel}</span>
+        </a>
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-label={menuOpen ? siteData.menuCloseLabel : siteData.menuLabel}
+          aria-controls="primary-navigation"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <span aria-hidden="true">{menuOpen ? "×" : "☰"}</span>
+        </button>
+      </div>
     </header>
   );
 }
@@ -51,9 +66,6 @@ function Header({ isHome = true }) {
 function Hero() {
   return (
     <section className="hero" id="home">
-      <img className="hero-image" src={siteData.heroImage} alt={siteData.heroImageAlt} loading="eager" fetchpriority="high" />
-      <div className="hero-shade" />
-      <span className="hero-sample-label">{siteData.heroSampleLabel}</span>
       <div className="hero-content">
         <p className="eyebrow"><span />{siteData.eyebrow}</p>
         <h1>{siteData.headlineLines.map((line) => (
@@ -73,7 +85,10 @@ function Hero() {
         </div>
         <div className="hero-location"><span className="location-dot" />{siteData.serviceArea}</div>
       </div>
-      <div className="hero-caption"><span>01</span><span className="caption-line" />{siteData.welderName}</div>
+      <figure className="hero-visual">
+        <img className="hero-image" src={siteData.heroImage} alt={siteData.heroImageAlt} loading="eager" fetchpriority="high" />
+        <figcaption className="hero-sample-label">{siteData.heroSampleLabel}</figcaption>
+      </figure>
     </section>
   );
 }
@@ -95,20 +110,44 @@ function Services() {
     <section className="section services-section" id="services">
       <SectionHeading eyebrow={siteData.servicesEyebrow} title={siteData.servicesHeading} intro={siteData.servicesIntro} />
       <div className="services-grid">
-        {siteData.services.map((service) => (
-          <a
-            className="service-card"
-            href={service.href || "#contact"}
-            key={service.number}
-            aria-label={`${service.name}: ${service.detail}`}
-          >
-            <span className="service-number">{service.number}</span>
-            <div className="service-card-bottom">
-              <h3>{service.name}</h3>
-              <p>{service.detail}</p>
-            </div>
-            <span className="service-arrow" aria-hidden="true"><ArrowIcon /></span>
-          </a>
+        {siteData.services.map((service) => {
+          const design = getDesignByAssetId(service.designAssetId);
+          return (
+            <a
+              className="service-card"
+              href={service.href || "#contact"}
+              key={service.number}
+              aria-label={`${service.name}: ${service.detail}`}
+            >
+              <div className="service-card-visual">
+                {design && <img src={design.thumbnail} alt={design.alt} loading="lazy" decoding="async" />}
+                <span className="service-card-kind">{siteData.designIdeaLabel}</span>
+              </div>
+              <span className="service-number">{service.number}</span>
+              <div className="service-card-bottom">
+                <h3>{service.name}</h3>
+                <p>{service.detail}</p>
+              </div>
+              <span className="service-arrow" aria-hidden="true"><ArrowIcon /></span>
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Highlights() {
+  return (
+    <section className="highlights-section" aria-label={siteData.highlightsHeading}>
+      <h2 className="highlights-heading">{siteData.highlightsHeading}</h2>
+      <div className="highlights-grid">
+        {siteData.highlights.map((highlight) => (
+          <article className="highlight-card" key={highlight.title}>
+            <p className="highlight-value">{highlight.value}</p>
+            <h3>{highlight.title}</h3>
+            <p className="highlight-detail">{highlight.detail}</p>
+          </article>
         ))}
       </div>
     </section>
@@ -215,7 +254,7 @@ function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
             <span className="project-category">{project.category}</span>
             <h2 id="project-lightbox-title">{project.title}</h2>
             {project.isConceptIllustration && (
-              <p className="project-concept-note">AI-generated concept illustration; not a photo of completed Hassan Engineering Works work.</p>
+              <p className="project-concept-note">{siteData.designIdeaLabel} · {siteData.galleryIntro}</p>
             )}
             {project.description && <p>{project.description}</p>}
             {project.location && <p className="project-location">{project.location}</p>}
@@ -241,7 +280,7 @@ function ProjectCard({ project, onOpen }) {
     <article className="project-card">
       <button className="project-card-image-button" type="button" onClick={onOpen} aria-label={viewLabel}>
         <img className="project-card-image" src={project.thumbnail || project.image} alt={imageAlt} loading="lazy" decoding="async" />
-        {project.isConceptIllustration && <span className="project-card-kind">AI concept - not completed work</span>}
+        {project.isConceptIllustration && <span className="project-card-kind">{siteData.designIdeaLabel}</span>}
         <span className="project-card-open">{openLabel}</span>
       </button>
       <div className="project-card-copy">
@@ -291,7 +330,7 @@ function GalleryCategoryCard({ category, onOpen }) {
         ) : (
           <span className="gallery-category-placeholder">Designs coming soon</span>
         )}
-        {category.coverImage && <span className="project-card-kind">AI concept - not completed work</span>}
+        {category.coverImage && <span className="project-card-kind">{siteData.designIdeaLabel}</span>}
         <span className="project-card-open">Browse category</span>
       </button>
       <div className="project-card-copy gallery-category-copy">
@@ -330,15 +369,45 @@ function Gallery() {
 
   return (
     <section className="section gallery-section" id="gallery">
-      <SectionHeading eyebrow={siteData.galleryEyebrow} title={siteData.galleryHeading} intro={siteData.galleryIntro} />
-      <div className="filter-list" role="group" aria-label={siteData.galleryFilterLabel}>
+      <SectionHeading eyebrow={siteData.designIdeasEyebrow} title={siteData.designIdeasHeading} intro={siteData.designIdeasIntro} />
+      <p className="design-disclaimer">{siteData.galleryIntro}</p>
+      <div className="featured-ideas-grid">
+        {featuredDesignIdeas.map(({ design, serviceIndex }) => {
+          const service = siteData.services[serviceIndex];
+          const message = `${siteData.designWhatsAppMessagePrefix} ${service.name}.`;
+          return (
+            <article className="design-idea-card" key={design.id}>
+              <div className="design-idea-image-wrap">
+                <img src={design.thumbnail} alt={design.alt} loading="lazy" decoding="async" />
+                <span className="project-card-kind">{siteData.designIdeaLabel}</span>
+              </div>
+              <div className="design-idea-copy">
+                <h3>{service.name}</h3>
+                <a
+                  className="button button--orange"
+                  href={makeWhatsAppUrl(message)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {siteData.askAboutDesignLabel}<ArrowIcon />
+                </a>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <div className="gallery-library-heading">
+        <h3>{siteData.galleryHeading}</h3>
+        <a className="text-link" href="#gallery-filters">{siteData.browseAllDesignIdeasLabel}<ArrowIcon /></a>
+      </div>
+      <div className="filter-list" id="gallery-filters" role="group" aria-label={siteData.galleryFilterLabel}>
         <button
           className={`filter-button${activeCategoryId === null ? " is-active" : ""}`}
           type="button"
           aria-pressed={activeCategoryId === null}
           onClick={() => selectCategory(null)}
         >
-          All gallery items
+          {siteData.galleryHeading}
         </button>
         {galleryCategories.map((category) => (
           <button
@@ -361,7 +430,7 @@ function Gallery() {
               <p>{activeCategory.designs.length} {activeCategory.designs.length === 1 ? "design" : "designs"}</p>
             </div>
             <button className="filter-button" type="button" onClick={() => selectCategory(null)}>
-              All gallery items
+              {siteData.galleryHeading}
             </button>
           </div>
           {activeCategory.designs.length ? (
@@ -433,18 +502,11 @@ function About() {
   return (
     <section className="about-section" id="about">
       <div className="about-visual">
-        <div className="about-visual-inner">
-          <img
-            className="about-logo"
-            src={siteData.logoImage}
-            alt={siteData.logoImageAlt}
-            width="1024"
-            height="683"
-            loading="lazy"
-            decoding="async"
-          />
-          <span className="about-stamp">{siteData.aboutStamp.split("\n").map((line) => <span key={line}>{line}<br /></span>)}</span>
+        <div className="owner-photo-placeholder" role="img" aria-label={siteData.ownerPhotoPlaceholderLabel}>
+          <span className="owner-photo-mark" aria-hidden="true">HEW</span>
+          <span>{siteData.ownerPhotoPlaceholderLabel}</span>
         </div>
+        <span className="about-stamp">{siteData.aboutStamp.split("\n").map((line) => <span key={line}>{line}<br /></span>)}</span>
         <span className="about-side-label">{siteData.aboutSideLabel}</span>
       </div>
       <div className="about-copy">
@@ -460,7 +522,7 @@ function About() {
 
 function Contact() {
   return (
-    <section className="contact-section" id="contact">
+    <div className="contact-section">
       <div className="contact-copy">
         <p className="eyebrow"><span />{siteData.contactEyebrow}</p>
         <h2>{siteData.contactHeading}</h2>
@@ -488,7 +550,7 @@ function Contact() {
         <iframe title={siteData.mapTitle} src={siteData.mapEmbedUrl} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
         <div className="map-label"><span className="location-dot" />{siteData.mapLabel}: {siteData.addressText}</div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -642,12 +704,17 @@ export default function App({ pathname = "/" }) {
       <Header isHome />
       <main>
         <Hero />
+        <Highlights />
         <Services />
-        <QuoteForm />
         <Gallery />
         <HowWeWork />
-        <About />
-        <Contact />
+        <section className="about-contact-section" id="contact">
+          <div className="about-contact-main">
+            <About />
+            <QuoteForm />
+          </div>
+          <Contact />
+        </section>
       </main>
       <Footer />
       <ChatWidget />

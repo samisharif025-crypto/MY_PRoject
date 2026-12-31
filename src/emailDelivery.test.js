@@ -1,63 +1,101 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isEmailDeliveryConfigured, sendEnquiryEmail } from "./emailDelivery.js";
+import {
+  isEmailDeliveryConfigured,
+  sendEmailThroughWeb3Forms,
+  sendEnquiryEmail,
+} from "./emailDelivery.js";
 
-const config = {
-  EMAILJS_SERVICE_ID: "service-test",
-  EMAILJS_TEMPLATE_ID: "template-test",
-  EMAILJS_PUBLIC_KEY: "public-test",
-  EMAILJS_PRIVATE_KEY: "private-test",
-};
-
-test("requires every EmailJS setting before attempting delivery", async () => {
-  let fetchCalled = false;
+test("sends an enquiry through the same-origin Worker endpoint", async () => {
+  const calls = [];
   const result = await sendEnquiryEmail(
-    { ...config, EMAILJS_PRIVATE_KEY: "" },
-    { subject: "Test", message: "Test" },
-    async () => {
-      fetchCalled = true;
-      return new Response("OK");
-    },
-  );
-
-  assert.equal(isEmailDeliveryConfigured({ ...config, EMAILJS_PRIVATE_KEY: "" }), false);
-  assert.equal(fetchCalled, false);
-  assert.deepEqual(result, {
-    sent: false,
-    error: "Email delivery is not configured on this Worker.",
-  });
-});
-
-test("only treats EmailJS HTTP 200 with an OK body as accepted", async () => {
-  let request;
-  const result = await sendEnquiryEmail(
-    config,
     { subject: "New quote", message: "Name: Test customer" },
     async (url, options) => {
-      request = { url, options, body: JSON.parse(options.body) };
-      return new Response("OK", { status: 200 });
+      calls.push({ url, options });
+      return Response.json({ sent: true });
     },
   );
 
-  assert.equal(result.sent, true);
-  assert.equal(request.url, "https://api.emailjs.com/api/v1.0/email/send");
-  assert.equal(request.body.accessToken, config.EMAILJS_PRIVATE_KEY);
-  assert.equal(request.body.template_params.to_email, "samisharif025@gmail.com");
-  assert.equal(request.body.template_params.message, "Name: Test customer");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/email-send");
+  assert.equal(calls[0].options.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    subject: "New quote",
+    message: "Name: Test customer",
+  });
+  assert.deepEqual(result, { sent: true });
 });
 
-test("rejects provider errors and non-OK success bodies", async () => {
-  const rejected = await sendEnquiryEmail(
-    config,
+test("sends to Web3Forms from the Worker using its configured key", async () => {
+  const calls = [];
+  const result = await sendEmailThroughWeb3Forms(
+    { WEB3FORMS_ACCESS_KEY: " server-only-test-key " },
     { subject: "New quote", message: "Name: Test customer" },
-    async () => new Response("The recipients address is corrupted", { status: 422 }),
+    "https://example.test",
+    async (url, options) => {
+      calls.push({ url, options });
+      return Response.json({ success: true }, { status: 201 });
+    },
   );
-  const malformedSuccess = await sendEnquiryEmail(
-    config,
-    { subject: "New quote", message: "Name: Test customer" },
-    async () => new Response("accepted", { status: 200 }),
+
+  assert.equal(isEmailDeliveryConfigured({ WEB3FORMS_ACCESS_KEY: " server-only-test-key " }), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.web3forms.com/submit");
+  assert.equal(calls[0].options.headers.origin, "https://example.test");
+  assert.equal(calls[0].options.headers.referer, "https://example.test/");
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    access_key: "server-only-test-key",
+    from_name: "Hassan Engineering Works website",
+    name: "Website enquiry",
+    subject: "New quote",
+    message: "Name: Test customer",
+  });
+  assert.deepEqual(result, { sent: true });
+});
+
+test("does not send if the Worker has no email key", async () => {
+  let called = false;
+  const result = await sendEmailThroughWeb3Forms(
+    { WEB3FORMS_ACCESS_KEY: " " },
+    { subject: "New quote", message: "Test" },
+    "https://example.test",
+    async () => {
+      called = true;
+      return Response.json({ success: true });
+    },
   );
+
+  assert.equal(isEmailDeliveryConfigured({}), false);
+  assert.equal(called, false);
+  assert.equal(result.sent, false);
+});
+
+test("rejects unsuccessful or malformed Web3Forms responses", async () => {
+  const sendWithResponse = async (providerResponse) => sendEmailThroughWeb3Forms(
+    { WEB3FORMS_ACCESS_KEY: "server-only-test-key" },
+    { subject: "New quote", message: "Test" },
+    "https://example.test",
+    async () => providerResponse,
+  );
+
+  const rejected = await sendWithResponse(Response.json({ success: false }, { status: 422 }));
+  const malformedSuccess = await sendWithResponse(Response.json({ message: "Accepted" }, { status: 200 }));
 
   assert.equal(rejected.sent, false);
   assert.equal(malformedSuccess.sent, false);
+});
+
+test("passes server delivery errors back to the form", async () => {
+  const result = await sendEnquiryEmail(
+    { subject: "New quote", message: "Test" },
+    async () => Response.json(
+      { error: "Please wait a moment before submitting another enquiry." },
+      { status: 429 },
+    ),
+  );
+
+  assert.deepEqual(result, {
+    sent: false,
+    error: "Please wait a moment before submitting another enquiry.",
+  });
 });
