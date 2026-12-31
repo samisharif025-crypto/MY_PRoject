@@ -346,7 +346,6 @@ function About() {
     <section className="about-section" id="about">
       <div className="about-visual">
         <div className="about-visual-inner">
-          <img className="about-photo" src="/images/profile/father.webp" alt={`${siteData.welderName}, Hassan Engineering Works`} width="800" height="860" loading="lazy" />
           <span className="about-stamp">{siteData.aboutStamp.split("\n").map((line) => <span key={line}>{line}<br /></span>)}</span>
         </div>
         <span className="about-side-label">{siteData.aboutSideLabel}</span>
