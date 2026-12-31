@@ -4,6 +4,7 @@ import ChatWidget from "./ChatWidget.jsx";
 import OwnerSettings from "./OwnerSettings.jsx";
 import QuoteForm from "./QuoteForm.jsx";
 import { projectCategories, projects } from "./data/projects.js";
+import { conceptIllustrations } from "./data/conceptIllustrations.js";
 import { getCanonicalUrl, getServicePage, getStructuredData, servicePages, siteData } from "./data/siteData.js";
 
 function ArrowIcon() {
@@ -78,12 +79,12 @@ function Hero() {
   );
 }
 
-function SectionHeading({ eyebrow, title, intro }) {
+function SectionHeading({ eyebrow, title, intro, titleId }) {
   return (
     <div className="section-heading">
       <div>
         <p className="eyebrow"><span />{eyebrow}</p>
-        <h2>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
       </div>
       <p className="section-intro">{intro}</p>
     </div>
@@ -187,13 +188,13 @@ function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
           <button className="project-lightbox-action" type="button" onClick={toggleFullscreen} aria-pressed={isFullscreen}>
             {isFullscreen ? "Exit full screen" : "View full screen"}
           </button>
-          <button className="project-lightbox-close" ref={closeButtonRef} type="button" aria-label="Close project photo" onClick={onClose}>×</button>
+          <button className="project-lightbox-close" ref={closeButtonRef} type="button"           aria-label="Close gallery item" onClick={onClose}>×</button>
         </div>
         <div className="project-lightbox-image-row">
           <button
             className="project-lightbox-nav"
             type="button"
-            aria-label="Previous project photo"
+            aria-label="Previous gallery item"
             disabled={items.length < 2}
             onClick={() => onNavigate(-1)}
           >
@@ -203,7 +204,7 @@ function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
           <button
             className="project-lightbox-nav"
             type="button"
-            aria-label="Next project photo"
+            aria-label="Next gallery item"
             disabled={items.length < 2}
             onClick={() => onNavigate(1)}
           >
@@ -214,6 +215,9 @@ function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
           <div>
             <span className="project-category">{project.category}</span>
             <h2 id="project-lightbox-title">{project.title}</h2>
+            {project.isConceptIllustration && (
+              <p className="project-concept-note">AI-generated concept illustration; not a photo of completed Hassan Engineering Works work.</p>
+            )}
             {project.description && <p>{project.description}</p>}
             {project.location && <p className="project-location">{project.location}</p>}
             {project.completionDate && <p><time dateTime={project.completionDate}>{project.completionDate}</time></p>}
@@ -229,12 +233,17 @@ function ProjectLightbox({ items, currentIndex, onNavigate, onClose }) {
 function ProjectCard({ project, onOpen }) {
   const imageAlt = project.alt
     || `${project.title}, ${project.category.toLowerCase()} project by Hassan Engineering Works${project.location ? ` in ${project.location}` : " in Hassan, Karnataka"}`;
+  const viewLabel = project.isConceptIllustration
+    ? `View AI concept illustration: ${project.title}`
+    : `View project photo: ${project.title}`;
+  const openLabel = project.isConceptIllustration ? "View illustration" : "View photo";
 
   return (
     <article className="project-card">
-      <button className="project-card-image-button" type="button" onClick={onOpen} aria-label={`View project photo: ${project.title}`}>
+      <button className="project-card-image-button" type="button" onClick={onOpen} aria-label={viewLabel}>
         <img className="project-card-image" src={project.image} alt={imageAlt} loading="lazy" decoding="async" />
-        <span className="project-card-open">View photo</span>
+        {project.isConceptIllustration && <span className="project-card-kind">AI concept - not completed work</span>}
+        <span className="project-card-open">{openLabel}</span>
       </button>
       <div className="project-card-copy">
         <span className="project-category">{project.category}</span>
@@ -251,21 +260,41 @@ function ProjectCard({ project, onOpen }) {
   );
 }
 
+function ProjectGrid({ items, onOpen }) {
+  return (
+    <div className="project-grid">
+      {items.map((project, index) => (
+        <ProjectCard key={project.id} project={project} onOpen={() => onOpen(index)} />
+      ))}
+    </div>
+  );
+}
+
 function Gallery() {
   const [activeFilter, setActiveFilter] = useState(projectCategories[0]);
-  const [selectedIndex, setSelectedIndex] = useState(null);
+  const [selectedItem, setSelectedItem] = useState(null);
   const visibleProjects = useMemo(
     () => activeFilter === projectCategories[0]
       ? projects
       : projects.filter((project) => project.category === activeFilter),
     [activeFilter],
   );
-  const closeLightbox = useCallback(() => setSelectedIndex(null), []);
+  const visibleConcepts = useMemo(
+    () => activeFilter === projectCategories[0]
+      ? conceptIllustrations
+      : conceptIllustrations.filter((illustration) => illustration.category === activeFilter),
+    [activeFilter],
+  );
+  const selectedItems = selectedItem?.type === "concept" ? visibleConcepts : visibleProjects;
+  const closeLightbox = useCallback(() => setSelectedItem(null), []);
   const navigateLightbox = useCallback((offset) => {
-    setSelectedIndex((current) => current === null || !visibleProjects.length
-      ? null
-      : (current + offset + visibleProjects.length) % visibleProjects.length);
-  }, [visibleProjects.length]);
+    setSelectedItem((current) => {
+      if (!current) return null;
+      const items = current.type === "concept" ? visibleConcepts : visibleProjects;
+      if (!items.length) return null;
+      return { ...current, index: (current.index + offset + items.length) % items.length };
+    });
+  }, [visibleConcepts, visibleProjects]);
 
   return (
     <section className="section gallery-section" id="gallery">
@@ -284,16 +313,27 @@ function Gallery() {
         ))}
       </div>
       {visibleProjects.length ? (
-        <div className="project-grid">
-          {visibleProjects.map((project, index) => (
-            <ProjectCard key={project.id} project={project} onOpen={() => setSelectedIndex(index)} />
-          ))}
-        </div>
+        <ProjectGrid items={visibleProjects} onOpen={(index) => setSelectedItem({ type: "project", index })} />
       ) : (
         <div className="project-empty" role="status">
-          <p>Photos coming soon.</p>
+          <p>No verified completed-job photos are published yet.</p>
         </div>
       )}
+      <section className="concept-gallery" aria-labelledby="concept-gallery-title">
+        <SectionHeading
+          eyebrow="DESIGN INSPIRATION"
+          title="AI design concepts"
+          intro="For visual reference only. These AI illustrations are not photos of completed Hassan Engineering Works projects."
+          titleId="concept-gallery-title"
+        />
+        {visibleConcepts.length ? (
+          <ProjectGrid items={visibleConcepts} onOpen={(index) => setSelectedItem({ type: "concept", index })} />
+        ) : (
+          <div className="project-empty" role="status">
+            <p>No concept illustrations are available in this category.</p>
+          </div>
+        )}
+      </section>
       <aside className="project-enquiry" aria-labelledby="project-enquiry-title">
         <div>
           <p className="eyebrow"><span />{siteData.galleryContactEyebrow}</p>
@@ -308,10 +348,10 @@ function Gallery() {
           <a className="button button--outline" href="#contact">{siteData.galleryContactButtonLabel}<ArrowIcon /></a>
         </div>
       </aside>
-      {selectedIndex !== null && (
+      {selectedItem && (
         <ProjectLightbox
-          items={visibleProjects}
-          currentIndex={selectedIndex}
+          items={selectedItems}
+          currentIndex={selectedItem.index}
           onNavigate={navigateLightbox}
           onClose={closeLightbox}
         />

@@ -1,5 +1,5 @@
 export const projectCategories = [
-  "All Projects",
+  "All gallery items",
   "Gate Fabrication",
   "Welding Works",
   "Steel Fabrication",
